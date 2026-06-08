@@ -17,6 +17,7 @@ classifiers = [
 dependencies = [
     "telethon",
     "typer",
+    "pydantic_settings",
 ]
 
 [project.scripts]
