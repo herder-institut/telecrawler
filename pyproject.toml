@@ -1,0 +1,23 @@
+[project]
+name = "telegram-crawler"
+version = "0.1.0"
+description = "A Telegram crawler built with Telethon"
+readme = "README.md"
+authors = [
+    { name = "Johannes-Andreas Becker"},
+    { name = "Isabel Kreuder"},
+    { name = "Jakob Krueger", email = "Kruege4c@students.uni-marburg.de" },
+]
+requires-python = ">=3.10"
+classifiers = [
+  "Operating System :: OS Independent",
+  # TODO: Add license classifier
+  # TODO: Add python version classifiers
+]
+dependencies = [
+    "telethon",
+    "typer",
+]
+
+[project.scripts]
+telegram-crawler = "telegram_crawler.cli:app"  # This will create a command line tool named `telegram-crawler` that runs the `app` function from `telegram_crawler/cli.py`

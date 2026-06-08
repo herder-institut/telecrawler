@@ -1,0 +1,12 @@
+# Environment variables
+.env
+
+# Virtual environments
+.venv/
+venv/
+
+# Python bytecode
+__pycache__/
+
+# Packaging/build artifacts
+*.egg-info/
