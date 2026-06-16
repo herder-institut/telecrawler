@@ -18,6 +18,9 @@ dependencies = [
     "telethon",
     "typer",
     "pydantic_settings",
+    "pathlib",
+    "platformdirs",
+    "toml",
 ]
 
 [project.scripts]
