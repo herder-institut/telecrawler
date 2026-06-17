@@ -3,6 +3,7 @@ from importlib.metadata import version, PackageNotFoundError
 from enum import Enum
 from typing import Annotated
 from .config import CONFIG_FILE, init_config, get_config, set_config
+import asyncio
 
 app = typer.Typer()
 config_app = typer.Typer(help="Manage configuration settings for the Telegram Crawler.")
@@ -109,4 +110,24 @@ def set(
     # except FileNotFoundError:
     #     print(f"Editor not found: {editor}. Please set the EDITOR environment variable to a valid text editor.")
     #     raise typer.Exit(code=1)
-   
+
+
+@app.command("login")
+def cli_login() -> None:
+    """Login to Telegram using the configured API credentials."""
+    from .crawler import login
+    asyncio.run(login())
+
+
+@app.command("logout")
+def cli_logout() -> None:
+    """Logout from Telegram and remove the session file."""
+    from .crawler import logout
+    asyncio.run(logout())
+
+
+@app.command("search")
+def cli_search() -> None:
+    """Start searching Telegram channels based on the configuration."""
+    from .crawler import search
+    asyncio.run(search())
