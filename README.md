@@ -87,38 +87,38 @@ telegram-crawler config COMMAND
 
 #### API configuration
 
-##### Show API configuration
+##### Get API configuration
 
 Display the current Telegram API configuration, such as the API ID.
 
 ```bash
-telegram-crawler config show api
+telegram-crawler config get api
 ```
 
-###### Edit API configuration
+###### Set API configuration
 
 Configure the Telegram API settings, such as the API ID and API hash.
 
 ```bash
-telegram-crawler config edit api
+telegram-crawler config set api
 ```
 
 ##### Crawler configuration
 
-###### Show crawler configuration
+###### Get crawler configuration
 
 Display the current crawler configuration, such as configured channels and keywords.
 
 ```bash
-telegram-crawler config show crawler
+telegram-crawler config get crawler
 ```
 
-###### Edit API configuration
+###### Set API configuration
 
 Configure the crawler settings, such as the list of channels and keywords.
 
 ```bash
-telegram-crawler config edit crawler
+telegram-crawler config set crawler
 ```
 
 The API and crawler settings are configured through an interactive command-line prompt.

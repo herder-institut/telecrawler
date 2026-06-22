@@ -37,7 +37,7 @@ def main(
 
 
 @config_app.command()
-def show(
+def get(
     config_type: Annotated[ConfigType, typer.Argument(
         help="The type of configuration to show. Options: 'api' for API settings, 'crawler' for crawler settings.",
     )]
@@ -58,9 +58,9 @@ def show(
 
 
 @config_app.command()
-def edit(
+def set(
     config_type: Annotated[ConfigType, typer.Argument(
-        help="The type of configuration to edit. Options: 'api' for API settings, 'crawler' for crawler settings.",
+        help="The type of configuration to set. Options: 'api' for API settings, 'crawler' for crawler settings.",
     )],
 ) -> None:
     """Interactively configure API or crawler settings."""
