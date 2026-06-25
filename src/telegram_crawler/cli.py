@@ -126,8 +126,15 @@ def cli_logout() -> None:
     asyncio.run(logout())
 
 
-@app.command("search")
-def cli_search() -> None:
+@app.command("crawl")
+def cli_crawl() -> None:
     """Start searching Telegram channels based on the configuration."""
-    from .crawler import search
-    asyncio.run(search())
+    from .crawler import crawl, save_results
+    results = asyncio.run(crawl())
+
+    save_results(
+        results = results[0],
+        crawled = results[1],
+        discovered = results[2],
+        format = "json",
+        path = "")

@@ -4,11 +4,13 @@ from collections import deque
 import json
 from .config import get_config
 from telethon.tl.types import MessageEntityMention, MessageEntityUrl, MessageEntityTextUrl
+from pathlib import Path
+from datetime import date
 
 MAX_DEPTH = 2
 
 
-async def login():
+async def login() -> None:
     """Login to Telegram using the configured API credentials."""
     config = get_config()
     api_id = config.telegram.api_id
@@ -18,7 +20,7 @@ async def login():
         pass
 
 
-async def logout():
+async def logout() -> None:
     """Logout from Telegram and delete the session file."""
     config = get_config()
     api_id = config.telegram.api_id
@@ -28,7 +30,7 @@ async def logout():
         await client.log_out()
 
 
-def handle_forward(fwd, depth, discovered):
+def handle_forward(fwd, depth, discovered) -> dict:
     fwd_info = {
                 "source_type" : "forward",
                 #"timestamp" : fwd.date(date)
@@ -81,7 +83,7 @@ def handle_forward(fwd, depth, discovered):
     return fwd_info
 
 
-def handle_mentions(msg, depth, discovered):
+def handle_mentions(msg, depth, discovered) -> list:
         mentions = []
 
         if not msg.entities:
@@ -106,7 +108,7 @@ def handle_mentions(msg, depth, discovered):
         return mentions
 
 
-def handle_links(msg, depth, discovered):
+def handle_links(msg, depth, discovered) -> list:
         links = []
 
         if not msg.entities:
@@ -151,7 +153,7 @@ def handle_links(msg, depth, discovered):
         return links
 
 
-async def search():
+async def crawl() -> list:
     """Search Telegram channels based on the configuration."""
 
     config = get_config()
@@ -193,7 +195,7 @@ async def search():
                     "source": source
                 }
 
-                print(f"Crawle: {entity.title} (Depth={depth})")
+                print(f"Crawl: {entity.title} (Depth={depth})")
 
                 for keyword in keywords:
 
@@ -237,10 +239,44 @@ async def search():
         # ==================================================
         # OUTPUT
         # ==================================================
-        json.dump(results, open("results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        json.dump(list(crawled.values()), open("crawled_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        json.dump(list(discovered.values()), open("discovered_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        return [results, crawled, discovered]
 
+
+def save_results(results: list[dict], crawled: dict, discovered: dict, format, path: str = None, crawl_name: str = "crawling-results") -> None:
+    """"Save the results of the Telegram search to a file in the specified format (JSON or CSV) and path."""
+
+    if not path:
+        path = Path.home() / "Downloads" / Path(crawl_name + "_" + str(date.today()))
+    path.mkdir(parents=True, exist_ok=True)
+    
+    channels = get_config().crawler.channels
+    keywords = get_config().crawler.keywords
+    crawled_channels = list(crawled.values())
+    discoverd_channels = list(discovered.values())
+
+    if format == "json":
+        
+        with open(path / "channels.txt", "w", encoding="utf-8") as f:
+            for channel in channels:
+                f.write(f"{channel}\n")
+
+        with open(path / "keywords.txt", "w", encoding = "utf-8") as f:
+            for keyword in keywords:
+                f.write(f"{keyword}\n")
+        
+        json.dump(results, open(path / "results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        json.dump(crawled_channels, open(path / "crawled_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+        json.dump(discoverd_channels, open(path / "discovered_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+    elif format == "csv":
+        print("Not implemented yet")
+
+    else:
+        raise ValueError("format must be 'json' or 'csv'")
+    
+# Output in gewünschtem Format: json oder csv
+# Output an gewünschtem Speicherort, Standardpfad soll der Downloads-Ordner sein (?)
+# Config-Stand vom Crawl outputten
 
 
 #########
