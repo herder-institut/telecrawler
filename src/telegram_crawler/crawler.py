@@ -1,7 +1,6 @@
 from telethon import TelegramClient, errors
 from telethon.tl.types import PeerChannel, PeerUser
 from collections import deque
-import json
 from .config import get_config
 from telethon.tl.types import MessageEntityMention, MessageEntityUrl, MessageEntityTextUrl
 from pathlib import Path
@@ -253,29 +252,33 @@ def save_results(results: list[dict], crawled: dict, discovered: dict, format, p
     crawled_channels = list(crawled.values())
     discoverd_channels = list(discovered.values())
 
-    if format == "json":
-        
-        with open(path / "channels.txt", "w", encoding="utf-8") as f:
-            for channel in channels:
-                f.write(f"{channel}\n")
+    with open(path / "channels.txt", "w", encoding="utf-8") as f:
+        for channel in channels:
+            f.write(f"{channel}\n")
 
-        with open(path / "keywords.txt", "w", encoding = "utf-8") as f:
-            for keyword in keywords:
-                f.write(f"{keyword}\n")
-        
+    with open(path / "keywords.txt", "w", encoding = "utf-8") as f:
+        for keyword in keywords:
+            f.write(f"{keyword}\n")
+
+    if format == "json":
+        import json
+
         json.dump(results, open(path / "results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         json.dump(crawled_channels, open(path / "crawled_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
         json.dump(discoverd_channels, open(path / "discovered_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
     elif format == "csv":
-        print("Not implemented yet")
+        import csv
+
+        with open(path / "results.csv", "w", newline="") as f:
+            fieldnames = list(results[0].keys())
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for i in results:
+                writer.writerow(i)
 
     else:
         raise ValueError("format must be 'json' or 'csv'")
-    
-# Output in gewünschtem Format: json oder csv
-# Output an gewünschtem Speicherort, Standardpfad soll der Downloads-Ordner sein (?)
-# Config-Stand vom Crawl outputten
 
 
 #########
