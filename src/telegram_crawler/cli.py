@@ -1,9 +1,10 @@
 import typer
 from importlib.metadata import version, PackageNotFoundError
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 from .config import CONFIG_FILE, init_config, get_config, set_config
 import asyncio
+from pathlib import Path
 
 app = typer.Typer()
 config_app = typer.Typer(help="Manage configuration settings for the Telegram Crawler.")
@@ -127,7 +128,14 @@ def cli_logout() -> None:
 
 
 @app.command("crawl")
-def cli_crawl() -> None:
+def cli_crawl(
+    output_format: Literal["json", "csv"] = typer.Argument(
+        ..., help = "Output format: json or csv"
+    ),
+    path: Path | None = typer.Option(
+        None, "--path", "-p", help = "Optional ouptut path. Default: directory in Downloads folder"
+    ),
+) -> None:
     """Start searching Telegram channels based on the configuration."""
     from .crawler import crawl, save_results
     results = asyncio.run(crawl())
@@ -136,5 +144,5 @@ def cli_crawl() -> None:
         results = results[0],
         crawled = results[1],
         discovered = results[2],
-        format = "json",
-        path = "")
+        format = output_format,
+        path = path)
