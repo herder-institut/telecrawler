@@ -32,125 +32,124 @@ async def logout() -> None:
 
 def handle_forward(fwd, depth, discovered) -> dict:
     fwd_info = {
-                "source_type" : "forward",
-                #"timestamp" : fwd.date(date)
-            }
+        "source_type" : "forward",
+        #"timestamp" : fwd.date(date)
+    }
+
     if not fwd.from_id:
         discovered[fwd.from_name] = {
-                    "channel_name" : fwd.from_name,
-                    "Channel_Type" : "privat"
-                                }
+            "channel_name" : fwd.from_name,
+            "Channel_Type" : "privat"
+        }
 
         fwd_info.update({
-                "channel_name" : fwd.from_name,
-                "Channel_Type" : "privat"
-                        })
+            "channel_name" : fwd.from_name,
+            "Channel_Type" : "privat"
+        })
 
     else:
-            if isinstance(fwd.from_id, PeerChannel):
-                                    discovered[fwd.from_id.channel_id] = {
-                                        "id": fwd.from_id.channel_id,
-                                        "channel_name": fwd.from_name,
-                                        "Peer_type" : "PeerChannel",
-                                        "depth": depth + 1,
-                                        "source": "forward",
-                                    }
+        if isinstance(fwd.from_id, PeerChannel):
+            discovered[fwd.from_id.channel_id] = {
+                "id": fwd.from_id.channel_id,
+                "channel_name": fwd.from_name,
+                "Peer_type" : "PeerChannel",
+                "depth": depth + 1,
+                "source": "forward",
+            }
 
-                                    fwd_info.update({
-                                        "id": fwd.from_id.channel_id,
-                                        "user_name": fwd.from_name,
-                                        "Peer_type" : "PeerChannel",
-                                        "depth": depth + 1,
-                                        "source": "forward"
-                                    })
+            fwd_info.update({
+                "id": fwd.from_id.channel_id,
+                "user_name": fwd.from_name,
+                "Peer_type" : "PeerChannel",
+                "depth": depth + 1,
+                "source": "forward"
+                })
 
-            elif isinstance(fwd.from_id, PeerUser):
-                                    discovered[fwd.from_id.user_id] = {
-                                        "id": fwd.from_id.user_id,
-                                        "Peer_type" : "PeerUser",
-                                        "user_name": fwd.from_name,
-                                        "depth": depth + 1,
-                                        "source": "forward"
-                                    }
+        elif isinstance(fwd.from_id, PeerUser):
+            discovered[fwd.from_id.user_id] = {
+                "id": fwd.from_id.user_id,
+                "Peer_type" : "PeerUser",
+                "user_name": fwd.from_name,
+                "depth": depth + 1,
+                "source": "forward"
+            }
 
-                                    fwd_info.update({
-                                        "id": fwd.from_id.user_id,
-                                        "user_name": fwd.from_name,
-                                        "Peer_type" : "PeerUser",
-                                        "depth": depth + 1,
-                                        "source": "forward"
-                                    })
+            fwd_info.update({
+                "id": fwd.from_id.user_id,
+                "user_name": fwd.from_name,
+                "Peer_type" : "PeerUser",
+                "depth": depth + 1,
+                "source": "forward"
+            })
     return fwd_info
 
 
 def handle_mentions(msg, depth, discovered) -> list:
-        mentions = []
+    mentions = []
 
-        if not msg.entities:
-                return mentions
-        
-        for entity in msg.entities:
-                if isinstance(entity, MessageEntityMention):
-                        text = msg.raw_text
-                        username = text[entity.offset : entity.offset + entity.length].lstrip("@")
-                        mentions_info = {
-                                "source_type" : "mention",
-                                "username" : username,
-                                "original_channel" : msg.chat_id,
-                                "message_id" : msg.id
-                        }
-                        mentions.append(mentions_info)
-                        discovered[username] = {
-                                "username" : username,
-                                "source" : "mention",
-                                "depth" : depth +1
-                        }
+    if not msg.entities:
         return mentions
+    
+    for entity in msg.entities:
+        if isinstance(entity, MessageEntityMention):
+            text = msg.raw_text
+            username = text[entity.offset : entity.offset + entity.length].lstrip("@")
+            mentions_info = {
+                "source_type" : "mention",
+                "username" : username,
+                "original_channel" : msg.chat_id,
+                "message_id" : msg.id
+            }
+            mentions.append(mentions_info)
+            discovered[username] = {
+                "username" : username,
+                "source" : "mention",
+                "depth" : depth +1
+            }
+    return mentions
 
 
 def handle_links(msg, depth, discovered) -> list:
-        links = []
+    links = []
 
-        if not msg.entities:
-                return links
-        
-        for entity in msg.entities:
-                if isinstance(entity, MessageEntityUrl):
-                        text = msg.raw_text
-                        link = text[entity.offset: entity.offset + entity.length]
-                        link_info = {
-                                "source_type" : "link",
-                                "url" : link,
-                                "original_channel" : msg.chat_id,
-                                "message_id" : msg.id
-                        }
-                        links.append(link_info)
-                        if "t.me" in link:
-                                link_channel = link.split("t.me/")
-                                discovered[link_channel[1]] = {
-                                        "source_type" : "link",
-                                        "url" : link,
-                                        "depth" : depth +1  
-                                }
-                elif isinstance(entity, MessageEntityTextUrl):
-                        link = entity.url
-                        link_info = {
-                                "source_type" : "link",
-                                "url" : link,
-                                "original_channel" : msg.chat_id,
-                                "message_id" : msg.id
-
-
-                        }
-                        links.append(link_info)
-                        if "t.me" in link:
-                                link_channel = link.split("t.me/")
-                                discovered[link_channel[1]] = {
-                                        "source_type" : "link",
-                                        "url" : link,
-                                        "depth" : depth +1  
-                                }
+    if not msg.entities:
         return links
+    
+    for entity in msg.entities:
+        if isinstance(entity, MessageEntityUrl):
+            text = msg.raw_text
+            link = text[entity.offset: entity.offset + entity.length]
+            link_info = {
+                "source_type" : "link",
+                "url" : link,
+                "original_channel" : msg.chat_id,
+                "message_id" : msg.id
+            }
+            links.append(link_info)
+            if "t.me" in link:
+                link_channel = link.split("t.me/")
+                discovered[link_channel[1]] = {
+                    "source_type" : "link",
+                    "url" : link,
+                    "depth" : depth +1  
+                }
+        elif isinstance(entity, MessageEntityTextUrl):
+            link = entity.url
+            link_info = {
+                "source_type" : "link",
+                "url" : link,
+                "original_channel" : msg.chat_id,
+                "message_id" : msg.id
+            }
+            links.append(link_info)
+            if "t.me" in link:
+                link_channel = link.split("t.me/")
+                discovered[link_channel[1]] = {
+                    "source_type" : "link",
+                    "url" : link,
+                    "depth" : depth +1  
+                }
+    return links
 
 
 async def crawl() -> list:
