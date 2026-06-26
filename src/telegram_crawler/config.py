@@ -1,3 +1,10 @@
+"""
+Manage the application's TOML configuration file.
+
+This module defines Pydantic models for Telegram and crawler settings and provides
+functions to create, load, validate, and update the configuration file.
+"""
+
 from pathlib import Path
 import toml
 from platformdirs import user_config_dir
@@ -10,22 +17,51 @@ CONFIG_FILE = CONFIG_DIR / "config.toml"
 
 
 class TelegramConfig(BaseModel):
+    """
+    Telegram API configuration.
+
+    Attributes:
+        api_id: The Telegram API ID.
+        api_hash: The Telegram API hash.
+    """
+
     api_id: int
     api_hash: str
 
 
 class CrawlerConfig(BaseModel):
+    """
+    Crawler configuration.
+
+    Attributes:
+        channels: Unique channel names to crawl.
+        keywords: Unique keywords to filter channel messages.
+    """
+
     channels: set[str]
     keywords: set[str]
 
 
 class Config(BaseModel):
+    """
+    Application configuration.
+
+    Attributes:
+        telegram: Telegram API configuration.
+        crawler: Crawler configuration.
+    """
     telegram: TelegramConfig
     crawler: CrawlerConfig
 
 
 def init_config() -> None:
-    """Creates the config file if it doesn't exist."""
+    """
+    Create the config directory and default config file if needed.
+
+    If the config file does not exist, create it with default values and print
+    the path to the created file. Existing config files are not overwritten.
+    """
+
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     
     if not CONFIG_FILE.exists():
@@ -44,19 +80,41 @@ keywords = []
 
 
 def get_config() -> Config:
-    """Get the current configuration settings."""
+    """
+    Load and validate the configuration from the config file.
+
+    Returns:
+        The validated configuration.
+    """
+
     with CONFIG_FILE.open("r") as f:
         api_config = toml.load(f)
     return Config.model_validate(api_config)
 
 
 def set_config(
-    api_id: int = None,
-    api_hash: str = None,
-    channels: set = None, 
-    keywords: set = None
+    api_id: int | None = None,
+    api_hash: str | None = None,
+    channels: str | None = None, 
+    keywords: str | None = None
     ) -> None:
-    """Configure API or crawler settings. Only updates the provided fields."""
+    """
+    Update API and crawler settings in the config file.
+     
+    Only the provided values are updated. Values set to None are ignored.
+    Duplicate channels and keywords are removed before writing the config file.
+
+    Args:
+        api_id: The Telegram API ID.
+        api_hash: The Telegram API hash.
+        channels: Channel names to crawl, separated by spaces, commas, semicolons,
+            or newlines
+        keywords: Keywords used to filter channel messages, separated by spaces,
+            commas, semicolons, or newlines.
+    """
+
+    import re
+
     with CONFIG_FILE.open("r", encoding="utf-8") as f:
         api_config = toml.load(f)
 
@@ -65,10 +123,9 @@ def set_config(
     if api_hash is not None:
         api_config["telegram"]["api_hash"] = api_hash
     if channels is not None:
-        import re
-        api_config["crawler"]["channels"] = set(re.split(r"; |, |\s|\n", channels))
+        api_config["crawler"]["channels"] = sorted(set(re.split(r"; |, |\s|\n", channels)))
     if keywords is not None:
-        api_config["crawler"]["keywords"] = set(re.split(r"; |, |\s|\n", keywords))
+        api_config["crawler"]["keywords"] = sorted(set(re.split(r"; |, |\s|\n", keywords)))
     
     with CONFIG_FILE.open("w", encoding="utf-8") as f:
         toml.dump(api_config, f)
