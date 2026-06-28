@@ -5,7 +5,6 @@ from .config import get_config
 from telethon.tl.types import MessageEntityMention, MessageEntityUrl, MessageEntityTextUrl
 from pathlib import Path
 from datetime import date
-from telethon.errors import ChannelPrivateError # hinzugefügt
 
 MAX_DEPTH = 2
 
@@ -235,8 +234,11 @@ async def crawl() -> list:
                 print(f"Fehler bei {channel}: {e}")
                 #await asyncio.sleep(e.seconds)
 
-            except errors.ChannelPrivateError as d:
-                print(f"Fehler bei {channel}: {d} ")
+            except errors.ChannelPrivateError as f:
+                print(f"Fehler bei {channel}: {f}, privater Channel")
+            
+            except errors.ChannelInvalidError as g:
+                print(f"Fehler bei {channel}: {g}, Channel nicht gefunden")
 
         # ==================================================
         # OUTPUT
