@@ -181,93 +181,101 @@ async def crawl() -> list:
 
                 entity = await client.get_entity(channel)
                 if entity.id in visited:
-                    continue   
-
-                visited.add(entity.id)
-
-                crawled[entity.id] = {
-                    "id": entity.id,
-                    "channel_name" : entity.title,
-                    "username": entity.username,
-                    "depth": depth,
-                    "source": source
-                }
-
-                print(f"Crawl: {entity.title} (Depth={depth})")
-
-                for keyword in keywords:
-
-                    async for msg in client.iter_messages(entity, search=keyword):
-
-                        key = (msg.chat_id, msg.id)
-                        if key in seen:
-                            continue
-                        seen.add(key)
-
-                        hit = {
-                            "Channel_ID": msg.chat_id,
-                            "Channel_Name" : entity.title,
-                            "Keyword": keyword,
-                            "Message_ID": msg.id,
-                            "Message" : msg.message,
-                            "Emoji_Reaction" : msg.reactions,
-                            "Message_from" : msg.from_id,
-                            "Message_Author" : msg.post_author, 
-                            "Message_Date" : msg.date,
-                            "Message_Date_edit" : msg.edit_date,
-                            "Message_Edit_hide" : msg.edit_hide,
-                            "Media" : msg.media, 
-                            "Photo" : msg.photo,
-                            "Document" : msg.document,
-                            "Audio" : msg.audio, 
-                            "Video" : msg.video, 
-                            "Gif" : msg.gif,
-                            "Sticker" : msg.sticker,
-                            "Message_Type_Post" : msg.post,
-                            "Message_Type_Suggested_Post" : msg.suggested_post,
-                            "Message_Type_Legacy" : msg.legacy,
-                            "Message_Type_via_Bot" : msg.via_bot_id,
-                            "Message_Type_via_Business_Bot" : msg.via_business_bot_id,
-                            "Message_Type_Restriction" : msg.restriction_reason,
-                            "Message_Type_Scheduled_Message" : msg.from_scheduled,
-                            "Message_Type_Pinned" : msg.pinned,
-                            "Message_Type_Paid_Post" : msg.paid_suggested_post_stars,                            
-                            "Message_Type_Paid_Message" : msg.paid_message_stars,
-                            "Message_sent_offline" : msg.offline,
-                            "Message_sent_with_Boost" : msg.from_boosts_applied,
-                            "Views" : msg.view,
-                            "Count_Forwards" : msg.forwards,
-                            "Count_Replies" : msg.replies                      
-                        }
-
-                        # ==================================================
-                        # FORWARD HANDLING
-                        # ==================================================
-                          
-                        if msg.fwd_from:
-                            hit["forward"] = handle_forward(msg.fwd_from, depth, discovered)
-                        
-                        if msg.entities:
-                            hit["mentions"] = handle_mentions(msg, depth, discovered)
-                            hit["links"] = handle_links(msg, depth, discovered)
-
-                        # ==================================================
-                        # LINKS + MENTIONS
-                        # ==================================================
-
-                        
-                        results.append(hit)
+                    continue
 
             except errors.FloodWaitError as e:
-                print(f"Fehler bei {channel}: {e}")
-                #await asyncio.sleep(e.seconds)
+                print(f"Fehler bei {channel}: {e}, ")
+                await asyncio.sleep(e.seconds)
 
             except errors.ChannelPrivateError as f:
                 print(f"Fehler bei {channel}: {f}, privater Channel")
             
             except errors.ChannelInvalidError as g:
-                print(f"Fehler bei {channel}: {g}, Channel nicht gefunden")
+                print(f"Fehler bei {channel}: {g}, Channel nicht gefunden")   
 
+            visited.add(entity.id)
+
+            crawled[entity.id] = {
+                "id": entity.id,
+                "channel_name" : entity.title,
+                "username": entity.username,
+                "depth": depth,
+                "source": source
+            }
+            # Channel_typen
+
+            print(f"Crawl: {entity.title} (Depth={depth})")
+
+            for keyword in keywords:
+
+                async for msg in client.iter_messages(entity, search=keyword):
+
+                    key = (msg.chat_id, msg.id)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+
+                    hit = {
+                        "Channel_ID": msg.chat_id,
+                        "Channel_Name" : entity.title,
+                        "Keyword": keyword,
+                        "Message_ID": msg.id,
+                        "Message" : msg.message,
+                        "Emoji_Reaction" : msg.reactions,
+                        "Message_from" : msg.from_id,
+                        "Message_Author" : msg.post_author, 
+                        "Message_Date" : msg.date,
+                        "Message_Date_edit" : msg.edit_date,
+                        "Message_Edit_hide" : msg.edit_hide,
+                        "Media" : msg.media, 
+                        "Photo" : msg.photo,
+                        "Document" : msg.document,
+                        "Audio" : msg.audio, 
+                        "Video" : msg.video, 
+                        "Gif" : msg.gif,
+                        "Sticker" : msg.sticker,
+                        "Message_Type_Post" : msg.post,
+                        "Message_Type_Suggested_Post" : msg.suggested_post,
+                        "Message_Type_Legacy" : msg.legacy,
+                        "Message_Type_via_Bot" : msg.via_bot_id,
+                        "Message_Type_via_Business_Bot" : msg.via_business_bot_id,
+                        "Message_Type_Restriction" : msg.restriction_reason,
+                        "Message_Type_Scheduled_Message" : msg.from_scheduled,
+                        "Message_Type_Pinned" : msg.pinned,
+                        "Message_Type_Paid_Post" : msg.paid_suggested_post_stars,                            
+                        "Message_Type_Paid_Message" : msg.paid_message_stars,
+                        "Message_sent_offline" : msg.offline,
+                        "Message_sent_with_Boost" : msg.from_boosts_applied,
+                        "Count_Views" : msg.view,
+                        "Count_Forwards" : msg.forwards,
+                        "Count_Replies" : msg.replies                      
+                    }
+                    # reactions are possible
+                    # grouped_id
+                    # reply_to
+                    # Media zu ja/nein has_media
+                    # geo mit peer_id
+                
+
+                    # ==================================================
+                    # FORWARD HANDLING
+                    # ==================================================
+                        
+                    if msg.fwd_from:
+                        hit["forward"] = handle_forward(msg.fwd_from, depth, discovered)
+                    
+                    if msg.entities:
+                        hit["mentions"] = handle_mentions(msg, depth, discovered)
+                        hit["links"] = handle_links(msg, depth, discovered)
+
+                    # ==================================================
+                    # LINKS + MENTIONS
+                    # ==================================================
+
+                    
+                    results.append(hit)
+
+            
         # ==================================================
         # OUTPUT
         # ==================================================
