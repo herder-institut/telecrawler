@@ -185,14 +185,14 @@ async def crawl() -> list:
                     continue
 
             except errors.FloodWaitError as e:
-                print(f"Fehler bei {channel}: {e}, ")
+                print(f"Error with {channel}: {e}, too many requests")
                 await asyncio.sleep(e.seconds)
 
             except errors.ChannelPrivateError as f:
-                print(f"Fehler bei {channel}: {f}, privater Channel")
+                print(f"Error with {channel}: {f}, privat Channel")
             
             except errors.ChannelInvalidError as g:
-                print(f"Fehler bei {channel}: {g}, Channel nicht gefunden")   
+                print(f"Error with {channel}: {g}, Channel not found")   
 
             visited.add(entity.id)
 
@@ -200,11 +200,13 @@ async def crawl() -> list:
                 "id": entity.id,
                 "channel_name" : entity.title,
                 "username": entity.username,
+                "channel_typ_privat" : entity.is_privat, 
+                "channel_typ_group" : entity.is_group,
+                "channel_typ_channel" : entity.is_channel,
                 "depth": depth,
                 "source": source
             }
-            # Channel_typen
-
+            
             print(f"Crawl: {entity.title} (Depth={depth})")
 
             for keyword in keywords:
@@ -223,11 +225,13 @@ async def crawl() -> list:
                         "Message_ID": msg.id,
                         "Message" : msg.message,
                         "Emoji_Reaction" : msg.reactions,
+                        "Reactions_possible" : msg.reactions_are_possible,
                         "Message_from" : msg.from_id,
                         "Message_Author" : msg.post_author, 
                         "Message_Date" : msg.date,
                         "Message_Date_edit" : msg.edit_date,
                         "Message_Edit_hide" : msg.edit_hide,
+                        "Message_grouped_ID" : msg.grouped_id,
                         "Media" : msg.media, 
                         "Photo" : msg.photo,
                         "Document" : msg.document,
@@ -249,11 +253,9 @@ async def crawl() -> list:
                         "Message_sent_with_Boost" : msg.from_boosts_applied,
                         "Count_Views" : msg.view,
                         "Count_Forwards" : msg.forwards,
-                        "Count_Replies" : msg.replies                      
+                        "Count_Replies" : msg.replies,
+                        "Reply_to_Message" : msg.reply_to,                      
                     }
-                    # reactions are possible
-                    # grouped_id
-                    # reply_to
                     # Media zu ja/nein has_media
                     # geo mit peer_id
                 
