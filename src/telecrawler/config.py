@@ -9,7 +9,7 @@ import toml
 from platformdirs import user_config_dir
 from pydantic import BaseModel
 
-APP_NAME = "telegram-crawler"
+APP_NAME = "telecrawler"
 
 CONFIG_DIR = Path(user_config_dir(APP_NAME))
 CONFIG_FILE = CONFIG_DIR / "config.toml"

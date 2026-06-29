@@ -1,5 +1,5 @@
 [project]
-name = "telegram-crawler"
+name = "telecrawler"
 version = "0.1.0"
 description = "A Telegram crawler built with Telethon"
 readme = "README.md"
@@ -24,4 +24,4 @@ dependencies = [
 ]
 
 [project.scripts]
-telegram-crawler = "telegram_crawler.cli:app"  # This will create a command line tool named `telegram-crawler` that runs the `app` function from `telegram_crawler/cli.py`
+telecrawler = "telecrawler.cli:app"  # This will create a command line tool named `telecrawler` that runs the `app` function from `telecrawler/cli.py`

@@ -42,7 +42,7 @@ def version_callback(value: bool) -> None:
 
     if value:
         try:
-            print(f"Telegram Crawler version: {version('telegram-crawler')}")
+            print(f"Telegram Crawler version: {version('telecrawler')}")
         except PackageNotFoundError:
             print("Version information not available.")
         raise typer.Exit()
