@@ -1,5 +1,4 @@
-"""
-Manage the application's TOML configuration file.
+"""Manage the application's TOML configuration file.
 
 This module defines Pydantic models for Telegram and crawler settings and provides
 functions to create, load, validate, and update the configuration file.
@@ -17,8 +16,7 @@ CONFIG_FILE = CONFIG_DIR / "config.toml"
 
 
 class TelegramConfig(BaseModel):
-    """
-    Telegram API configuration.
+    """Telegram API configuration.
 
     Attributes:
         api_id: The Telegram API ID.
@@ -30,8 +28,7 @@ class TelegramConfig(BaseModel):
 
 
 class CrawlerConfig(BaseModel):
-    """
-    Crawler configuration.
+    """Crawler configuration.
 
     Attributes:
         channels: Unique channel names to crawl.
@@ -43,8 +40,7 @@ class CrawlerConfig(BaseModel):
 
 
 class Config(BaseModel):
-    """
-    Application configuration.
+    """Application configuration.
 
     Attributes:
         telegram: Telegram API configuration.
@@ -55,8 +51,7 @@ class Config(BaseModel):
 
 
 def init_config() -> None:
-    """
-    Create the config directory and default config file if needed.
+    """Create the config directory and default config file if needed.
 
     If the config file does not exist, create it with default values and print
     the path to the created file. Existing config files are not overwritten.
@@ -80,8 +75,7 @@ keywords = []
 
 
 def get_config() -> Config:
-    """
-    Load and validate the configuration from the config file.
+    """Load and validate the configuration from the config file.
 
     Returns:
         The validated configuration.
@@ -98,8 +92,7 @@ def set_config(
     channels: str | None = None, 
     keywords: str | None = None
     ) -> None:
-    """
-    Update API and crawler settings in the config file.
+    """Update API and crawler settings in the config file.
      
     Only the provided values are updated. Values set to None are ignored.
     Duplicate channels and keywords are removed before writing the config file.

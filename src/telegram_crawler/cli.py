@@ -1,3 +1,9 @@
+"""Command-line interface for the Telegram Crawler.
+
+This module defines the Typer application and its CLI commands for crawling
+Telegram channels, logging in and out, managing configuration settings, and
+showing package version information.
+"""
 import typer
 from importlib.metadata import version, PackageNotFoundError
 from enum import Enum
@@ -13,11 +19,27 @@ app.add_typer(config_app, name="config")
 
 
 class ConfigType(str, Enum):
+    """Configuration sections supported by the CLI.
+
+    Attributes:
+        api: Telegram API configuration.
+        crawler: Crawler configuration.
+    """
+
     api = "api"
     crawler = "crawler"
 
 
 def version_callback(value: bool) -> None:
+    """Print the package version and exit if requested.
+
+    Args:
+        value: Whether the version option was passed
+
+    Raises:
+        typer.Exit: If the version option was passed.
+    """
+
     if value:
         try:
             print(f"Telegram Crawler version: {version('telegram-crawler')}")
@@ -35,17 +57,25 @@ def main(
         is_eager=True,
         help="Show the version of the Telegram Crawler and exit.",
     ),
-):
+) -> None:
+    """Telegram Crawler command-line interface."""
+
     pass
 
 
-@config_app.command()
-def get(
+@config_app.command("get")
+def cli_get_config(
     config_type: Annotated[ConfigType, typer.Argument(
-        help="The type of configuration to show. Options: 'api' for API settings, 'crawler' for crawler settings.",
+        help="Configuration section to show. Use 'api' for Telegram API settings or 'crawler' for crawler settings.",
     )]
 ) -> None:
-    """Show the current configuration settings."""
+    """Show the current API or crawler configuration settings.
+    
+    Args:
+        config_type: Configuration section to show. Use 'api' for Telegram API
+            settings or 'crawler' for crawler settings.
+    """
+
     try:
         config = get_config()
     except FileNotFoundError:
@@ -60,13 +90,19 @@ def get(
         print(f"Keywords: {config.crawler.keywords}")
 
 
-@config_app.command()
-def set(
+@config_app.command("set")
+def cli_set_config(
     config_type: Annotated[ConfigType, typer.Argument(
-        help="The type of configuration to set. Options: 'api' for API settings, 'crawler' for crawler settings.",
+        help="Configuration section to update. Use 'api' for API settings or 'crawler' for crawler settings.",
     )],
 ) -> None:
-    """Interactively configure API or crawler settings."""
+    """Interactively update API or crawler settings.
+    
+    Args:
+        config_type: Configuration section to update. Use 'api' for API
+            settings or 'crawler' for crawler settings.
+    """
+
     init_config()  # Ensure config file exists before editing
 
     try:
@@ -96,50 +132,42 @@ def set(
     print(f"Configuration saved to: {CONFIG_FILE}")
 
 
-    # """Edit the configuration settings. Creates the config file if it doesn't exist."""
-    # init_config()  # Ensure config file exists before editing
-
-    # # Choose the editor based on the environment variable or default to vim
-    # editor = os.environ.get("EDITOR", "vim")  # Default to nano if EDITOR is not set
-
-    # # Open the config file in the chosen editor
-    # try:
-    #     subprocess.run([editor, str(CONFIG_FILE)], check=True)
-    #     print(f"Edited config file at: {CONFIG_FILE}")
-    # except subprocess.CalledProcessError as e:
-    #     print(f"Failed to edit config file: {e}")
-    #     raise typer.Exit(code=1)
-    # except FileNotFoundError:
-    #     print(f"Editor not found: {editor}. Please set the EDITOR environment variable to a valid text editor.")
-    #     raise typer.Exit(code=1)
-
-
 @app.command("login")
 def cli_login() -> None:
-    """Login to Telegram using the configured API credentials."""
+    """Log in to Telegram using the configured API credentials."""
     from .crawler import login
+
     asyncio.run(login())
 
 
 @app.command("logout")
 def cli_logout() -> None:
-    """Logout from Telegram and remove the session file."""
+    """Log out of Telegram and remove the session file."""
     from .crawler import logout
+
     asyncio.run(logout())
 
 
 @app.command("crawl")
 def cli_crawl(
     path: Path | None = typer.Option(
-        None, "--path", "-p", help = "Optional ouptut path. Default: directory in Downloads folder"
+        None, 
+        "--path", "-p", 
+        help="Optional output path. Default: directory in Downloads folder"
     ),
 ) -> None:
-    """Start searching Telegram channels based on the configuration."""
+    """Crawl configured Telegram channels and save the results in JSON format.
+
+    Args:
+        path: Optional output path. If not provided, results are saved to a
+        dated directory in the user's Downloads folder.
+    """
     from .crawler import crawl, save_results
+    
     results = asyncio.run(crawl())
 
     save_results(
-        results = results[0],
-        crawled = results[1],
-        discovered = results[2],
-        path = path)
+        results=results[0],
+        crawled=results[1],
+        discovered=results[2],
+        path=path)
