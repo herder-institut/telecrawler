@@ -1,8 +1,9 @@
 import typer
 from importlib.metadata import version, PackageNotFoundError
 from enum import Enum
-from typing import Annotated, Literal
+from typing import Annotated
 from .config import CONFIG_FILE, init_config, get_config, set_config
+from .storage import save_results
 import asyncio
 from pathlib import Path
 
