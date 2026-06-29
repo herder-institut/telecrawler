@@ -5,6 +5,7 @@ from .config import get_config
 from telethon.tl.types import MessageEntityMention, MessageEntityUrl, MessageEntityTextUrl
 from pathlib import Path
 from datetime import date
+import asyncio
 
 MAX_DEPTH = 2
 
@@ -282,8 +283,8 @@ async def crawl() -> list:
         return [results, crawled, discovered]
 
 
-def save_results(results: list[dict], crawled: dict, discovered: dict, format, path: str = None, crawl_name: str = "crawling-results") -> None:
-    """"Save the results of the Telegram search to a file in the specified format (JSON or CSV) and path."""
+def save_results(results: list[dict], crawled: dict, discovered: dict, path: str = None, crawl_name: str = "crawling-results") -> None:
+    """"Save the results of the Telegram search to a file in JSON format and a specified path."""
 
     if not path:
         path = Path.home() / "Downloads" / Path(crawl_name + "_" + str(date.today()))
@@ -301,26 +302,12 @@ def save_results(results: list[dict], crawled: dict, discovered: dict, format, p
     with open(path / "keywords.txt", "w", encoding = "utf-8") as f:
         for keyword in keywords:
             f.write(f"{keyword}\n")
+    
+    import json
 
-    if format == "json":
-        import json
-
-        json.dump(results, open(path / "results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        json.dump(crawled_channels, open(path / "crawled_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-        json.dump(discoverd_channels, open(path / "discovered_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-
-    elif format == "csv":
-        import csv
-
-        with open(path / "results.csv", "w", newline="") as f:
-            fieldnames = list(results[0].keys())
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            for i in results:
-                writer.writerow(i)
-
-    else:
-        raise ValueError("format must be 'json' or 'csv'")
+    json.dump(results, open(path / "results.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump(crawled_channels, open(path / "crawled_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    json.dump(discoverd_channels, open(path / "discovered_channels.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 
 
 #########

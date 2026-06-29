@@ -129,9 +129,6 @@ def cli_logout() -> None:
 
 @app.command("crawl")
 def cli_crawl(
-    output_format: Literal["json", "csv"] = typer.Argument(
-        ..., help = "Output format: json or csv"
-    ),
     path: Path | None = typer.Option(
         None, "--path", "-p", help = "Optional ouptut path. Default: directory in Downloads folder"
     ),
@@ -144,5 +141,4 @@ def cli_crawl(
         results = results[0],
         crawled = results[1],
         discovered = results[2],
-        format = output_format,
         path = path)
