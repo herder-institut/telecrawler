@@ -200,9 +200,9 @@ async def crawl() -> list:
                 "id": entity.id,
                 "channel_name" : entity.title,
                 "username": entity.username,
-                "channel_typ_privat" : entity.is_privat, 
-                "channel_typ_group" : entity.is_group,
-                "channel_typ_channel" : entity.is_channel,
+                # "channel_typ_privat" : is_private,
+                # "channel_typ_group" : is_group,
+                # "channel_typ_channel" : is_channel,
                 "depth": depth,
                 "source": source
             }
@@ -224,16 +224,16 @@ async def crawl() -> list:
                         "Keyword": keyword,
                         "Message_ID": msg.id,
                         "Message" : msg.message,
-                        "Emoji_Reaction" : msg.reactions,
+                        #"Emoji_Reaction" : msg.reactions,  # TypeError: Object of type MessageReactions is not JSON serializable
                         "Reactions_possible" : msg.reactions_are_possible,
                         "Message_from" : msg.from_id,
                         "Message_Author" : msg.post_author, 
-                        "Message_Date" : msg.date,
-                        "Message_Date_edit" : msg.edit_date,
+                        "Message_Date" : date.isoformat(msg.date),
+                        "Message_Date_edit" : date.isoformat(msg.edit_date),
                         "Message_Edit_hide" : msg.edit_hide,
                         "Message_grouped_ID" : msg.grouped_id,
-                        "Media" : msg.media, 
-                        "Photo" : msg.photo,
+                        #"Media" : msg.media,  # TypeError: Object of type MessageMediaPhoto is not JSON serializable
+                        #"Photo" : msg.photo,  # TypeError: Object of type Photo is not JSON serializable
                         "Document" : msg.document,
                         "Audio" : msg.audio, 
                         "Video" : msg.video, 
@@ -251,10 +251,14 @@ async def crawl() -> list:
                         "Message_Type_Paid_Message" : msg.paid_message_stars,
                         "Message_sent_offline" : msg.offline,
                         "Message_sent_with_Boost" : msg.from_boosts_applied,
-                        "Count_Views" : msg.view,
+                        #"Count_Views" : msg.view,  # AttributeError: 'Message' object has no attribute 'view'
                         "Count_Forwards" : msg.forwards,
                         "Count_Replies" : msg.replies,
-                        "Reply_to_Message" : msg.reply_to,                      
+                        "Reply_to_Message" : msg.reply_to,
+                        
+                        "channel_typ_privat" : msg.is_private,
+                        "channel_typ_group" : msg.is_group,
+                        "channel_typ_channel" : msg.is_channel,                  
                     }
                     # Media zu ja/nein has_media
                     # geo mit peer_id
@@ -274,7 +278,6 @@ async def crawl() -> list:
                     # ==================================================
                     # LINKS + MENTIONS
                     # ==================================================
-
                     
                     results.append(hit)
 
