@@ -1,4 +1,4 @@
-from telegram_crawler.cli import app
+from telecrawler.cli import app
 
 if __name__ == "__main__":
     app()

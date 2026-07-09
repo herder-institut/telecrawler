@@ -42,7 +42,7 @@ def version_callback(value: bool) -> None:
 
     if value:
         try:
-            print(f"Telegram Crawler version: {version('telecrawler')}")
+            print(f"telecrawler version: {version('telecrawler')}")
         except PackageNotFoundError:
             print("Version information not available.")
         raise typer.Exit()
@@ -162,7 +162,8 @@ def cli_crawl(
         path: Optional output path. If not provided, results are saved to a
         dated directory in the user's Downloads folder.
     """
-    from .crawler import crawl, save_results
+    from .crawler import crawl
+    from .storage import save_results
     
     results = asyncio.run(crawl())
 
