@@ -3,7 +3,6 @@ from telethon.tl.types import PeerChannel, PeerUser
 from collections import deque
 from .config import get_config
 from telethon.tl.types import MessageEntityMention, MessageEntityUrl, MessageEntityTextUrl
-from pathlib import Path
 from datetime import date
 import asyncio
 
@@ -227,7 +226,7 @@ async def crawl(max_depth) -> list:
                         "Message_from" : msg.from_id,
                         "Message_Author" : msg.post_author, 
                         "Message_Date" : date.isoformat(msg.date),
-                        "Message_Date_edit" : date.isoformat(msg.edit_date),
+                        "Message_Date_edit" : date.isoformat(msg.edit_date) if msg.edit_date is not None else None,
                         "Message_Edit_hide" : msg.edit_hide,
                         "Message_grouped_ID" : msg.grouped_id,
                         #"Media" : msg.media,  # TypeError: Object of type MessageMediaPhoto is not JSON serializable
