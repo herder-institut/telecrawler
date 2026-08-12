@@ -153,19 +153,24 @@ def cli_crawl(
     path: Path | None = typer.Option(
         None, 
         "--path", "-p", 
-        help="Optional output path. Default: directory in Downloads folder"
+        help="Optional output directory. Default: directory in Downloads folder."
     ),
+    max_depth: Annotated[int, typer.Option(
+        "--depth", "-d",
+        help="Maximum crawling depth for channel links and forwards."
+    )] = 2,
 ) -> None:
-    """Crawl configured Telegram channels and save the results in JSON format.
+    """Crawl configured Telegram channels and save the results.
 
     Args:
-        path: Optional output path. If not provided, results are saved to a
-        dated directory in the user's Downloads folder.
+        path: Optional output directory. If not provided, results are saved to a
+            dated directory in the user's Downloads folder.
+        depth: Maximum crawling depth for channel links and forwards. Defaults to 2.
     """
     from .crawler import crawl
     from .storage import save_results
     
-    results = asyncio.run(crawl())
+    results = asyncio.run(crawl(max_depth=max_depth))
 
     save_results(
         results=results[0],

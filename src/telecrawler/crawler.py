@@ -7,8 +7,6 @@ from pathlib import Path
 from datetime import date
 import asyncio
 
-MAX_DEPTH = 2
-
 
 async def login() -> None:
     """Login to Telegram using the configured API credentials."""
@@ -152,7 +150,7 @@ def handle_links(msg, depth, discovered) -> list:
     return links
 
 
-async def crawl() -> list:
+async def crawl(max_depth) -> list:
     """Search Telegram channels based on the configuration."""
 
     config = get_config()
@@ -175,7 +173,7 @@ async def crawl() -> list:
         while queue:
 
             channel, depth, source = queue.popleft()
-            if depth > MAX_DEPTH:
+            if depth > max_depth:
                 continue
 
             try:
