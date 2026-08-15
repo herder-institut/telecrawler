@@ -4,11 +4,11 @@ A command-line tool for crawling Telegram channels based on user-defined keyword
 
 ## Highlights
 
--   Easy-to-use command-line interface (CLI)
--   Crawl Telegram channels based on keywords
--   Include linked Telegram channels and source channels of forwarded messages
--   Export results to JSON
--   Resume interrupted or previously started crawls
+- Easy-to-use command-line interface (CLI)
+- Crawl Telegram channels based on keywords
+- Include linked Telegram channels and source channels of forwarded messages
+- Export results to JSON
+- Resume interrupted or previously started crawls
 
 ## Overview
 
@@ -22,16 +22,16 @@ The software takes a set of Telegram channels and a set of search keywords as in
 
 For each channel, the program searches all messages for the specified keywords. Messages containing at least one keyword are saved. In addition, the crawler can continue by following:
 
--   Telegram channels linked in messages
--   Source channels of forwarded messages
+- Telegram channels linked in messages
+- Source channels of forwarded messages
 
 This allows users to collect relevant Telegram data and explore relationships between channels.
 
 ### Authors
 
--   Johannes-Andreas Becker
--   Isabel Kreuder
--   Jakob Krueger
+- Johannes-Andreas Becker
+- Isabel Kreuder
+- Jakob Krueger
 
 ## Installation
 
@@ -211,6 +211,26 @@ On Windows:
 ``` bash
 telecrawler crawl --path "C:\Users\YourName\Documents\my-crawl_2026-06-30"
 ```
+
+#### Crawling Depth
+
+You can set the crawling depth to control how far the crawler follows related channels through Telegram links and forwarded messages. The default value is `2`.
+
+Depth `1` crawls only the configured input channels, which you can get using `telecrawler config get crawler`. Depth `2` also crawls channels detected in the first depth level, for example through Telegram links or forwarded messages.
+
+To set the crawling depth, use:
+
+``` bash
+telecrawler crawl --depth 3
+```
+
+or
+
+``` bash
+telecrawler crawl -d 3
+```
+
+Please note that the argument must be an integer type.
 
 > *Note: If a crawl is interrupted, the crawler automatically esumes from the latest checkpoint. A checkpoint is created after each successfully crawled channel.*
 
