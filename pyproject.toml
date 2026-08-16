@@ -1,12 +1,12 @@
 [project]
 name = "telecrawler"
-version = "0.1.0"
+version = "1.0.0"
 description = "A Telegram crawler built with Telethon"
 readme = "README.md"
 authors = [
     { name = "Johannes-Andreas Becker"},
-    { name = "Isabel Kreuder"},
-    { name = "Jakob Krueger", email = "Kruege4c@students.uni-marburg.de" },
+    { name = "Isabel Kreuder", email= "Kreuderi@students.uni-marburg.de"},
+    { name = "Jakob Krueger", email = "Kruege4c@students.uni-marburg.de"},
 ]
 requires-python = ">=3.10"
 classifiers = [
@@ -15,12 +15,11 @@ classifiers = [
   # TODO: Add python version classifiers
 ]
 dependencies = [
-    "telethon",
-    "typer",
-    "pydantic_settings",
-    "pathlib",
-    "platformdirs",
-    "toml",
+    "platformdirs>=4.9,<5",
+    "pydantic_settings>=2.15,<3",
+    "telethon>=1.44,<2",
+    "toml>=0.10,<1",
+    "typer>=0.27,<1",
 ]
 
 [project.scripts]
