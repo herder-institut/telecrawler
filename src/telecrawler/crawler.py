@@ -671,110 +671,153 @@ async def crawl(max_depth) -> list:
                         "channel_typ_privat": getattr(msg, "is_private", None),
                         "channel_typ_group": getattr(msg, "is_group", None),
                         "channel_typ_channel": getattr(msg, "is_channel", None),
+
+                        "forward": None,
+                        "mentions": [],
+                        "links": [],
                     }
 
                     # ==================================================
                     # FORWARD HANDLING
                     # ==================================================
                         
-                fwd_from = getattr(msg, "fwd_from", None)
+                                        # ==================================================
+                    # FORWARD HANDLING
+                    # ==================================================
 
-                if fwd_from is not None:
-                    forward_info = handle_forward(
-                        fwd_from,
-                        depth,
-                        discovered,
-                    )
+                    fwd_from = getattr(msg, "fwd_from", None)
 
-                    raw_hit["forward"] = forward_info
-
-                    if forward_info.get("Peer_type") == "PeerChannel":
-                        forward_id = forward_info.get("id")
-
-                        if forward_id is not None:
-                            queue.append(
-                            (
-                                forward_id,
-                                depth + 1,
-                                "forward",
-                            )
+                    if fwd_from is not None:
+                        forward_info = handle_forward(
+                            fwd_from,
+                            depth,
+                            discovered,
                         )
-                        
-                entities = getattr(msg, "entities", None)
 
-                if entities:
-                    mentions = handle_mentions(
-                        msg,
-                        depth,
-                        discovered,
-                    )
+                        raw_hit["forward"] = forward_info
 
-                links = handle_links(
-                    msg,
-                    depth,
-                    discovered,
-                )
+                        if (
+                            forward_info.get("Peer_type")
+                            == "PeerChannel"
+                        ):
+                            forward_id = forward_info.get("id")
 
-            raw_hit["mentions"] = mentions
-            raw_hit["links"] = links
+                            if forward_id is not None:
+                                queue.append(
+                                    (
+                                        forward_id,
+                                        depth + 1,
+                                        "forward",
+                                    )
+                                )
 
-            # Mentions zur Crawl-Warteschlange hinzufügen.
-            for mention in mentions:
-                username = mention.get("username")
+                    # ==================================================
+                    # MENTIONS UND LINKS
+                    # ==================================================
 
-                if username:
-                    queue.append(
-                        ( 
-                            username,
-                            depth + 1,
-                            "mention",
+                    entities = getattr(msg, "entities", None)
+
+                    if entities:
+                        mentions = handle_mentions(
+                            msg,
+                            depth,
+                            discovered,
                         )
-                )
 
-            # Telegram-Links zur Crawl-Warteschlange hinzufügen.
-            for link_info in links:
-                url = link_info.get("url", "")
+                        links = handle_links(
+                            msg,
+                            depth,
+                            discovered,
+                        )
 
-                if "t.me/" not in url:
-                    continue
+                        raw_hit["mentions"] = mentions
+                        raw_hit["links"] = links
 
-                username = url.split("t.me/", 1)[1]
-                username = username.split("?", 1)[0]
-                username = username.split("/", 1)[0]
-                username = username.strip().lstrip("@")
+                        # Mention-Namen in die Crawl-Warteschlange aufnehmen.
+                        for mention in mentions:
+                            username = mention.get("username")
 
-                if username:
-                    queue.append(
-                    (
-                        username,
-                        depth + 1,
-                        "link",
+                            if username:
+                                queue.append(
+                                    (
+                                        username,
+                                        depth + 1,
+                                        "mention",
+                                    )
+                                )
+
+                        # Telegram-Links in die Crawl-Warteschlange aufnehmen.
+                        for link_info in links:
+                            url = link_info.get("url", "")
+
+                            if "t.me/" not in url:
+                                continue
+
+                            username = url.split("t.me/", 1)[1]
+                            username = username.split("?", 1)[0]
+                            username = username.split("#", 1)[0]
+                            username = username.split("/", 1)[0]
+                            username = username.strip().lstrip("@")
+
+                            # Private Einladungslinks und Sonderpfade können
+                            # nicht als öffentliche Usernames aufgelöst werden.
+                            invalid_names = {
+                                "",
+                                "joinchat",
+                                "share",
+                                "addstickers",
+                                "proxy",
+                                "c",
+                                "s",
+                            }
+
+                            if (
+                                username not in invalid_names
+                                and not username.startswith("+")
+                            ):
+                                queue.append(
+                                    (
+                                        username,
+                                        depth + 1,
+                                        "link",
+                                    )
+                                )
+
+                    # ==================================================
+                    # JSON-KONVERTIERUNG UND SPEICHERN
+                    # ==================================================
+
+                    hit = to_json_safe(raw_hit)
+
+                    validate_json_data(
+                        hit,
+                        context=f"message {msg.id}",
                     )
-                )
-                  
-        
-            hit = to_json_safe(raw_hit)
 
-            validate_json_data(
-                hit,
-                context=f"message {msg.id}",
-            )
+                    # Wichtig: innerhalb der Nachrichtenschleife.
+                    results.append(hit)
 
-            results.append(hit)
+                    print(
+                        f"  Treffer: Nachricht={msg.id}, "
+                        f"Keyword={keyword!r}, "
+                        f"Mentions={len(raw_hit.get('mentions', []))}, "
+                        f"Links={len(raw_hit.get('links', []))}, "
+                        f"Forward={raw_hit.get('forward') is not None}"
+                    )
 
-            save_checkpoints(
-                queue,
-                visited,
-                crawled,
-                discovered,
-                seen,
-                results,
-            )
+                    save_checkpoints(
+                        queue,
+                        visited,
+                        crawled,
+                        discovered,
+                        seen,
+                        results,
+                    )
 
-             
         # ==================================================
         # OUTPUT
         # ==================================================
+        # Dieser Block muss außerhalb von `while queue` stehen.
 
         checkpoint_path = Path("checkpoint.json")
         temporary_checkpoint_path = Path("checkpoint.json.tmp")
@@ -787,4 +830,3 @@ async def crawl(max_depth) -> list:
             to_json_safe(crawled),
             to_json_safe(discovered),
         ]
-
