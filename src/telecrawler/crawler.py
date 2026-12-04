@@ -1,13 +1,133 @@
-from telethon import TelegramClient, errors
-from telethon.tl.types import PeerChannel, PeerUser
-from collections import deque
-from .config import get_config
-from telethon.tl.types import MessageEntityMention, MessageEntityUrl, MessageEntityTextUrl
-from datetime import date
-from pathlib import Path
 import asyncio
+import base64
 import json
+import math
 
+from collections import deque
+from collections.abc import Mapping
+from datetime import date, datetime
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+from telethon import TelegramClient, errors
+from telethon.tl.types import (
+    MessageEntityMention,
+    MessageEntityTextUrl,
+    MessageEntityUrl,
+    PeerChannel,
+    PeerUser,
+)
+
+from .config import get_config
+
+def to_json_safe(
+    value: Any,
+    active_ids: set[int] | None = None,
+) -> Any:
+    """Convert a value recursively into JSON-compatible data.
+
+    Telethon objects are converted through their ``to_dict()`` method.
+    Unknown objects are represented by their type and textual representation.
+    Circular references are detected and marked.
+    """
+
+    if active_ids is None:
+        active_ids = set()
+
+    # Bereits JSON-kompatible primitive Werte
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+
+    if isinstance(value, float):
+        if math.isfinite(value):
+            return value
+
+        return {
+            "__type__": "float",
+            "value": str(value),
+        }
+
+    # Datumswerte
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+
+    # Enums
+    if isinstance(value, Enum):
+        return to_json_safe(value.value, active_ids)
+
+    # Dateisystempfade
+    if isinstance(value, Path):
+        return str(value)
+
+    # Binärdaten
+    if isinstance(value, bytes):
+        return {
+            "__type__": "bytes",
+            "base64": base64.b64encode(value).decode("ascii"),
+        }
+
+    object_id = id(value)
+
+    if object_id in active_ids:
+        return {
+            "__type__": type(value).__name__,
+            "__circular_reference__": True,
+        }
+
+    active_ids.add(object_id)
+
+    try:
+        # Telethon-TL-Objekte bieten üblicherweise to_dict().
+        to_dict_method = getattr(value, "to_dict", None)
+
+        if callable(to_dict_method):
+            try:
+                converted = to_dict_method()
+                return to_json_safe(converted, active_ids)
+            except Exception as exc:
+                return {
+                    "__type__": type(value).__name__,
+                    "__conversion_error__": str(exc),
+                    "repr": repr(value),
+                }
+
+        # Dictionaries und ähnliche Mapping-Typen
+        if isinstance(value, Mapping):
+            return {
+                str(key): to_json_safe(item, active_ids)
+                for key, item in value.items()
+            }
+
+        # Listen, Tupel und Mengen
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return [
+                to_json_safe(item, active_ids)
+                for item in value
+            ]
+
+        # Unbekannte Objekte zumindest als Text übernehmen
+        return {
+            "__type__": type(value).__name__,
+            "repr": repr(value),
+        }
+
+    finally:
+        active_ids.discard(object_id)
+
+def validate_json_data(value: Any, context: str = "data") -> None:
+    """Validate that a value can be encoded as standards-compliant JSON."""
+
+    try:
+        json.dumps(
+            value,
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            f"{context} is not JSON serializable: {exc}"
+        ) from exc
 
 async def login() -> None:
     """Login to Telegram using the configured API credentials."""
@@ -201,66 +321,128 @@ def handle_links(msg, depth, discovered) -> list:
                 }
     return links
 
-def save_checkpoints(queue: deque, visited: set, crawled: dict, discovered: dict, seen: set, results, path="checkpoint.json"):
-    """Save the current crawler state to a checkpoint file.
+def save_checkpoints(
+    queue: deque,
+    visited: set,
+    crawled: dict,
+    discovered: dict,
+    seen: set,
+    results: list,
+    path: str | Path = "checkpoint.json",
+) -> None:
+    """Save the crawler state atomically as JSON.
 
-    Stores the crawler queue, processed items, discovered channels and users,
-    and collected results so that the crawl can be resumed after an 
-    interruption.
-    
-    Args:
-        queue: Channels still to be crawled.
-        visited: Already visited channel IDs.
-        crawled: Successfully crawled channels with channel information.
-        discovered: Discovered channels and users.
-        seen: Processed message identifiers.
-        results: Collected crawling results.
-        path: Path to the checkpoint file.
+    The data is first written to a temporary file. The existing checkpoint is
+    replaced only after the complete JSON document has been written
+    successfully.
     """
 
-    checkpoint = {
+    checkpoint_path = Path(path)
+    temporary_path = checkpoint_path.with_suffix(
+        checkpoint_path.suffix + ".tmp"
+    )
+
+    raw_checkpoint = {
         "queue": list(queue),
         "visited": list(visited),
         "crawled": crawled,
         "discovered": discovered,
-        "seen": [list(k) for k in seen],
-        "results": results
+        "seen": [list(item) for item in seen],
+        "results": results,
     }
-    
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(checkpoint, f, ensure_ascii=False, indent=2)
+
+    checkpoint = to_json_safe(raw_checkpoint)
+    validate_json_data(checkpoint, context="checkpoint")
+
+    try:
+        with temporary_path.open("w", encoding="utf-8") as file:
+            json.dump(
+                checkpoint,
+                file,
+                ensure_ascii=False,
+                indent=2,
+                allow_nan=False,
+            )
+
+        # Nur eine vollständig geschriebene Datei übernehmen.
+        temporary_path.replace(checkpoint_path)
+
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
 
 
-def load_checkpoint(path="checkpoint.json"):
-    """Load and restore a previously saved crawler checkpoint.
+def load_checkpoint(
+    path: str | Path = "checkpoint.json",
+):
+    """Load a valid crawler checkpoint.
 
-    Deserializes the checkpoint file and converts stored values back into the
-    data structures used by the crawler.
-
-    Args:
-        path: Path to the checkpoint file.
-
-    Returns:
-        A tuple containing the restored crawler state
-        ``(queue, visited, crawled, discovered, seen, results)``, or ``None`` if
-        the checkpoint file does not exist.
+    Invalid or incomplete checkpoint files are renamed so that the crawler can
+    start with a fresh state.
     """
 
-    if not Path(path).exists():
-        return None
-    
-    with open(path, encoding="utf-8") as f:
-        checkpoint = json.load(f)
-    
-    queue = deque(tuple(item) for item in checkpoint["queue"])
-    visited = set(checkpoint["visited"])
-    crawled = {int(k): v for k, v in checkpoint["crawled"].items()}
-    discovered = checkpoint["discovered"]  
-    seen = {tuple(item) for item in checkpoint["seen"]}
-    results = checkpoint["results"]
-    
-    return queue, visited, crawled, discovered, seen, results
+    checkpoint_path = Path(path)
 
+    if not checkpoint_path.exists():
+        return None
+
+    try:
+        with checkpoint_path.open("r", encoding="utf-8") as file:
+            checkpoint = json.load(file)
+
+    except json.JSONDecodeError as exc:
+        invalid_path = checkpoint_path.with_suffix(
+            checkpoint_path.suffix + ".invalid"
+        )
+
+        print(
+            f"Checkpoint ist beschädigt und kann nicht geladen werden: {exc}"
+        )
+
+        invalid_path.unlink(missing_ok=True)
+        checkpoint_path.replace(invalid_path)
+
+        print(f"Beschädigter Checkpoint wurde verschoben nach: {invalid_path}")
+        return None
+
+    except OSError as exc:
+        print(f"Checkpoint konnte nicht gelesen werden: {exc}")
+        return None
+
+    try:
+        queue = deque(
+            tuple(item)
+            for item in checkpoint["queue"]
+        )
+
+        visited = set(checkpoint["visited"])
+
+        crawled = {
+            int(key): value
+            for key, value in checkpoint["crawled"].items()
+        }
+
+        discovered = checkpoint["discovered"]
+
+        seen = {
+            tuple(item)
+            for item in checkpoint["seen"]
+        }
+
+        results = checkpoint["results"]
+
+    except (KeyError, TypeError, ValueError) as exc:
+        print(f"Checkpoint besitzt ein ungültiges Format: {exc}")
+        return None
+
+    return (
+        queue,
+        visited,
+        crawled,
+        discovered,
+        seen,
+        results,
+    )
 
 async def crawl(max_depth) -> list:
     """Crawl Telegram channels for configured keywords.
@@ -309,138 +491,300 @@ async def crawl(max_depth) -> list:
                 continue
 
             try:
-
                 entity = await client.get_entity(channel)
+
                 if entity.id in visited:
                     continue
 
-            except errors.ChannelInvalidError as g:
-                print(f"Error with {channel}: {g}, Channel not found")
-            
-            except errors.FloodWaitError as e:
-                print(f"Fehler bei {channel}: {e}")
-                await asyncio.sleep(e.seconds)
-                
-            except errors.ChannelPrivateError:
-                print(f"Private channel, skipping: {channel}")
-                discovered[channel] = {
-                    "channel_name": channel,
-                    "Channel_Type": "privat",
-                }
+            except (
+                errors.ChannelInvalidError,
+                errors.UsernameInvalidError,
+                errors.UsernameNotOccupiedError,
+            ) as exc:
+                print(f"Channel nicht gefunden oder ungültig: {channel}: {exc}")
                 continue
-            except KeyboardInterrupt:
-                print("Interrupted — saving checkpoint...")
-                save_checkpoints(queue, visited, crawled, discovered, seen, results)
-                raise
+
+            except errors.FloodWaitError as exc:
+                print(
+                    f"Flood-Wait für {channel}: "
+                    f"{exc.seconds} Sekunden"
+                )
+
+                # Channel wieder vorne in die Warteschlange legen.
+                queue.appendleft((
+                    channel,
+                    depth,
+                    source,
+                ))
+
+                save_checkpoints(
+                    queue,
+                    visited,
+                    crawled,
+                    discovered,
+                    seen,
+                    results,
+                )
+
+                await asyncio.sleep(exc.seconds)
+                continue
+
+            except errors.ChannelPrivateError:
+                print(f"Privater Channel, wird übersprungen: {channel}")
+
+                discovered[str(channel)] = {
+                    "channel_name": str(channel),
+                    "Channel_Type": "private",
+                    "depth": depth,
+                    "source": source,
+                }
+
+                continue
 
             visited.add(entity.id)
 
             crawled[entity.id] = {
                 "id": entity.id,
-                "channel_name" : entity.title,
-                "username": entity.username,
-                # "channel_typ_privat" : is_private,
-                # "channel_typ_group" : is_group,
-                # "channel_typ_channel" : is_channel,
+                "channel_name": getattr(entity, "title", None),
+                "username": getattr(entity, "username", None),
                 "depth": depth,
-                "source": source
+                "source": source,
             }
             
-            print(f"Crawl: {entity.title} (Depth={depth})")
+            channel_title = getattr(
+                entity,
+                "title",
+                getattr(entity, "username", str(entity.id)),
+            )
+
+            print(f"Crawl: {channel_title} (Depth={depth})")
 
             for keyword in keywords:
 
                 async for msg in client.iter_messages(entity, search=keyword):
 
                     key = (msg.chat_id, msg.id)
+
                     if key in seen:
                         continue
+
                     seen.add(key)
 
-                    hit = {
+                    raw_hit = {
                         "Channel_ID": msg.chat_id,
-                        "Channel_Name" : entity.title,
+                        "Channel_Name": channel_title,
+                        "Channel_Username": getattr(entity, "username", None),
+
                         "Keyword": keyword,
+
                         "Message_ID": msg.id,
-                        "Message" : msg.message,
-                        #"Emoji_Reaction" : msg.reactions,  # TypeError: Object of type MessageReactions is not JSON serializable
-                        #"Reactions_possible" : msg.reactions_are_possible,
-                        #"Message_from" : msg.from_id,
-                        #"Message_Author" : msg.post_author, 
-                        #"Message_Date" : date.isoformat(msg.date),
-                        #"Message_Date_edit" : date.isoformat(msg.edit_date) if msg.edit_date is not None else None,
-                        #"Message_Edit_hide" : msg.edit_hide,
-                        #"Message_grouped_ID" : msg.grouped_id,
-                        #"Media" : msg.media,  # TypeError: Object of type MessageMediaPhoto is not JSON serializable
-                        #"Photo" : msg.photo,  # TypeError: Object of type Photo is not JSON serializable
-                        #"Document" : msg.document,
-                        #"Audio" : msg.audio, 
-                        #"Video" : msg.video, 
-                        #"Gif" : msg.gif,
-                        #"Sticker" : msg.sticker,
-                        #"Message_Type_Post" : msg.post,
-                        #"Message_Type_Suggested_Post" : msg.suggested_post,
-                        #"Message_Type_Legacy" : msg.legacy,
-                        #"Message_Type_via_Bot" : msg.via_bot_id,
-                        #"Message_Type_via_Business_Bot" : msg.via_business_bot_id,
-                        #"Message_Type_Restriction" : msg.restriction_reason,
-                        #"Message_Type_Scheduled_Message" : msg.from_scheduled,
-                        #"Message_Type_Pinned" : msg.pinned,
-                        #"Message_Type_Paid_Post" : msg.paid_suggested_post_stars,                            
-                        #"Message_Type_Paid_Message" : msg.paid_message_stars,
-                        #"Message_sent_offline" : msg.offline,
-                        #"Message_sent_with_Boost" : msg.from_boosts_applied,
-                        #"Count_Views" : msg.view,  # AttributeError: 'Message' object has no attribute 'view'
-                        #"Count_Forwards" : msg.forwards,
-                        #"Count_Replies" : msg.replies,
-                        #"Reply_to_Message" : msg.reply_to,
-                        "channel_typ_privat" : msg.is_private,
-                        "channel_typ_group" : msg.is_group,
-                        "channel_typ_channel" : msg.is_channel,                  
+                        "Message": msg.message,
+
+                        # Reaktionen
+                        "Reactions": getattr(msg, "reactions", None),
+                        "Reactions_possible": getattr(
+                            msg,
+                        "reactions_are_possible",
+                        None,
+                        ),
+
+                        # Absender
+                        "Message_from": getattr(msg, "from_id", None),
+                        "Message_Author": getattr(msg, "post_author", None),
+
+                        # Datumsangaben
+                        "Message_Date": getattr(msg, "date", None),
+                        "Message_Date_edit": getattr(msg, "edit_date", None),
+
+                        "Message_Edit_hide": getattr(msg, "edit_hide", None),
+                        "Message_grouped_ID": getattr(msg, "grouped_id", None),
+
+                        # Medien
+                        "Media": getattr(msg, "media", None),
+                        "Photo": getattr(msg, "photo", None),
+                        "Document": getattr(msg, "document", None),
+                        "Audio": getattr(msg, "audio", None),
+                        "Video": getattr(msg, "video", None),
+                        "Gif": getattr(msg, "gif", None),
+                        "Sticker": getattr(msg, "sticker", None),
+
+                        # Nachrichtentypen
+                        "Message_Type_Post": getattr(msg, "post", None),
+                        "Message_Type_Suggested_Post": getattr(
+                            msg,
+                            "suggested_post",
+                            None,
+                        ),
+                        "Message_Type_Legacy": getattr(msg, "legacy", None),
+                        "Message_Type_via_Bot": getattr(msg, "via_bot_id", None),
+                        "Message_Type_via_Business_Bot": getattr(
+                            msg,
+                            "via_business_bot_id",
+                            None,
+                        ),
+                        "Message_Type_Restriction": getattr(
+                            msg,
+                            "restriction_reason",
+                            None,
+                        ),
+                        "Message_Type_Scheduled_Message": getattr(
+                            msg,
+                            "from_scheduled",
+                            None,
+                        ),
+                        "Message_Type_Pinned": getattr(msg, "pinned", None),
+                        "Message_Type_Paid_Post": getattr(
+                            msg,
+                            "paid_suggested_post_stars",
+                            None,
+                        ),
+                        "Message_Type_Paid_Message": getattr(
+                            msg,
+                            "paid_message_stars",
+                            None,
+                        ),
+
+                        # Versandinformationen
+                        "Message_sent_offline": getattr(msg, "offline", None),
+                        "Message_sent_with_Boost": getattr(
+                            msg,
+                            "from_boosts_applied",
+                            None,
+                        ),
+
+                        # Statistiken
+                        "Count_Forwards": getattr(msg, "forwards", None),
+
+                        "Count_Replies": (
+                            msg.replies.replies
+                            if getattr(msg, "replies", None) is not None
+                            else 0
+                        ),
+
+                        # Vollständiges Replies-Objekt wird ebenfalls übernommen und später
+                        # durch to_json_safe() konvertiert.
+                        "Replies": getattr(msg, "replies", None),
+
+                        "Reply_to_Message": getattr(msg, "reply_to", None),
+
+                        # Chat-Typ
+                        "channel_typ_privat": getattr(msg, "is_private", None),
+                        "channel_typ_group": getattr(msg, "is_group", None),
+                        "channel_typ_channel": getattr(msg, "is_channel", None),
                     }
-    
-                
 
                     # ==================================================
                     # FORWARD HANDLING
                     # ==================================================
                         
-                    if msg.fwd_from:
-                            hit["forward"] = handle_forward(msg.fwd_from, depth, discovered)
-                            if hit["forward"].get("Peer_type") == "PeerChannel":
-                                queue.append((hit["forward"]["id"], depth+1, "forward"))
-                        
-                    if msg.entities:
-                        hit["mentions"] = handle_mentions(msg, depth, discovered)
-                        hit["links"] = handle_links(msg, depth, discovered)
-                        
-                        for mention in hit["mentions"]:
-                            queue.append((mention["username"], depth+1, "mention"))
+                fwd_from = getattr(msg, "fwd_from", None)
 
-                        for link in hit["links"]:
-                            if "t.me" in link["url"]:
-                                username = link["url"].split("t.me/")[1]
-                                queue.append((username, depth+1, "link"))
+                if fwd_from is not None:
+                    forward_info = handle_forward(
+                        fwd_from,
+                        depth,
+                        discovered,
+                    )
 
-                    # ==================================================
-                    # LINKS + MENTIONS
-                    # ==================================================
-                    # if len(visited) % 1 == 0:  # Anpassung nach mehr Erfahrung, nach jedem Channel speichern
+                    raw_hit["forward"] = forward_info
+
+                    if forward_info.get("Peer_type") == "PeerChannel":
+                        forward_id = forward_info.get("id")
+
+                        if forward_id is not None:
+                            queue.append(
+                            (
+                                forward_id,
+                                depth + 1,
+                                "forward",
+                            )
+                        )
+                        
+                entities = getattr(msg, "entities", None)
+
+                if entities:
+                    mentions = handle_mentions(
+                        msg,
+                        depth,
+                        discovered,
+                    )
+
+                links = handle_links(
+                    msg,
+                    depth,
+                    discovered,
+                )
+
+            raw_hit["mentions"] = mentions
+            raw_hit["links"] = links
+
+            # Mentions zur Crawl-Warteschlange hinzufügen.
+            for mention in mentions:
+                username = mention.get("username")
+
+                if username:
+                    queue.append(
+                        ( 
+                            username,
+                            depth + 1,
+                            "mention",
+                        )
+                )
+
+            # Telegram-Links zur Crawl-Warteschlange hinzufügen.
+            for link_info in links:
+                url = link_info.get("url", "")
+
+                if "t.me/" not in url:
+                    continue
+
+                username = url.split("t.me/", 1)[1]
+                username = username.split("?", 1)[0]
+                username = username.split("/", 1)[0]
+                username = username.strip().lstrip("@")
+
+                if username:
+                    queue.append(
+                    (
+                        username,
+                        depth + 1,
+                        "link",
+                    )
+                )
                   
+        
+            hit = to_json_safe(raw_hit)
 
-                    
-                    
-                    results.append(hit)
+            validate_json_data(
+                hit,
+                context=f"message {msg.id}",
+            )
 
-                    save_checkpoints(queue, visited, crawled, discovered, seen, results)
+            results.append(hit)
 
-            
+            save_checkpoints(
+                queue,
+                visited,
+                crawled,
+                discovered,
+                seen,
+                results,
+            )
+
+             
         # ==================================================
         # OUTPUT
         # ==================================================
 
-        if Path("checkpoint.json").exists():
-            Path("checkpoint.json").unlink()
+        checkpoint_path = Path("checkpoint.json")
+        temporary_checkpoint_path = Path("checkpoint.json.tmp")
 
-        return [results, crawled, discovered]
+        checkpoint_path.unlink(missing_ok=True)
+        temporary_checkpoint_path.unlink(missing_ok=True)
+
+        return [
+            to_json_safe(results),
+            to_json_safe(crawled),
+            to_json_safe(discovered),
+        ]
 
