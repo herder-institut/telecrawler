@@ -121,13 +121,30 @@ def cli_set_config(
             raise Exception("API-Konfiguration nicht gültig")
     
     elif config_type == ConfigType.crawler:
-        channels = typer.prompt("Enter channels (separated by commas, semicolons, or whitespace)", default=config.crawler.channels)
-        keywords = typer.prompt("Enter keywords (separated by commas, semicolons, or whitespace)", default=config.crawler.keywords)
+        channels = typer.prompt(
+            "Enter channels (separated by commas, semicolons, or whitespace)",
+            default=", ".join(sorted(config.crawler.channels)),
+        )
 
-        set_config(channels=channels, keywords=keywords)
+        keywords = typer.prompt(
+            "Enter keywords (separated by commas, semicolons, or whitespace)",
+            default=", ".join(sorted(config.crawler.keywords)),
+        )
 
-        if not get_config().crawler.channels or not get_config().crawler.keywords:
-            raise Exception("Crawler-Konfiguration nicht gültig")
+        set_config(
+            channels=channels,
+            keywords=keywords,
+        )
+
+        updated_config = get_config()
+
+        if (
+            not updated_config.crawler.channels
+            or not updated_config.crawler.keywords
+        ):
+            raise typer.BadParameter(
+                "Need atleast one Channel and Keyword"
+            )
     
     print(f"Configuration saved to: {CONFIG_FILE}")
 

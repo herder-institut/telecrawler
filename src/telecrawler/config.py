@@ -34,10 +34,9 @@ class CrawlerConfig(BaseModel):
         channels: Unique channel names to crawl.
         keywords: Unique keywords to filter channel messages.
     """
-
-    channels: set[str]
-    keywords: set[str]
-
+    
+    channels: list[str]
+    keywords: list[str]
 
 class Config(BaseModel):
     """Application configuration.
@@ -85,6 +84,7 @@ def get_config() -> Config:
         api_config = toml.load(f)
     return Config.model_validate(api_config)
 
+    #### wo ablegen, nicht toml -- venv.
 
 def set_config(
     api_id: int | None = None,
@@ -106,6 +106,13 @@ def set_config(
             commas, semicolons, or newlines.
     """
 
+    def split_values(value: str) -> list[str]:
+        return sorted({
+            item.strip().lstrip("@")
+            for item in re.split(r"[,;\s]+", value)
+            if item.strip()
+        })
+
     import re
 
     with CONFIG_FILE.open("r", encoding="utf-8") as f:
@@ -113,12 +120,23 @@ def set_config(
 
     if api_id is not None:
         api_config["telegram"]["api_id"] = api_id
+
     if api_hash is not None:
         api_config["telegram"]["api_hash"] = api_hash
+
     if channels is not None:
-        api_config["crawler"]["channels"] = sorted(set(re.split(r"; |, |\s|\n", channels)))
+        api_config["crawler"]["channels"] = sorted({
+            item.strip().lstrip("@")
+            for item in re.split(r"[,;\s]+", channels)
+            if item.strip()
+        })
+
     if keywords is not None:
-        api_config["crawler"]["keywords"] = sorted(set(re.split(r"; |, |\s|\n", keywords)))
+        api_config["crawler"]["keywords"] = sorted({
+            item.strip()
+            for item in re.split(r"[,;\s]+", keywords)
+            if item.strip()
+        })
     
     with CONFIG_FILE.open("w", encoding="utf-8") as f:
         toml.dump(api_config, f)
