@@ -38,6 +38,35 @@ async def logout() -> None:
     async with TelegramClient("session", api_id, api_hash) as client:
         await client.log_out()
 
+def normalize_channel_reference(channel: str | int) -> tuple[str, str | int]:
+    """Create a stable key for queue duplicate detection."""
+
+    if isinstance(channel, int):
+        return ("id", channel)
+
+    normalized = channel.strip().lstrip("@").lower()
+    return ("username", normalized)
+
+def enqueue_channel(
+    queue: deque,
+    scheduled: set,
+    channel: str | int,
+    depth: int,
+    source: str,
+) -> bool:
+    """Add a channel only if it has not already been scheduled."""
+
+    key = normalize_channel_reference(channel)
+
+    if key in scheduled:
+        return False
+
+    scheduled.add(key)
+    queue.append((channel, depth, source))
+    return True
+
+
+
 
 async def crawl(max_depth: int, resume: bool = False) -> list:
     """Crawl Telegram channels for configured keywords.
@@ -82,14 +111,44 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
         
         if checkpoint:
             queue, visited, crawled, discovered, seen, results = checkpoint
+
+            scheduled = {
+                normalize_channel_reference(channel)
+                for channel, _depth, _source in queue
+            }
+
+            for entity_id, channel_info in crawled.items():
+                scheduled.add(normalize_channel_reference(entity_id))
+
+                username = channel_info.get("username")
+
+                if username:
+                    scheduled.add(normalize_channel_reference(username))
+
             print("Resuming from checkpoint...")
         else:
-            queue = deque((c, 0, "seed") for c in channels)
-            results, seen, visited, crawled, discovered = [], set(), set(), {}, {}
+            queue = deque()
+            scheduled = set()
+
+            results = []
+            seen = set()
+            visited = set()
+            crawled = {}
+            discovered = {}
+
+            for channel in channels:
+                enqueue_channel(
+                queue,
+                scheduled,
+                channel,
+                depth=0,
+                source="seed",
+            )
 
         while queue:
 
             channel, depth, source = queue.popleft()
+
             if depth > max_depth:
                 continue
 
@@ -104,16 +163,16 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                 errors.UsernameInvalidError,
                 errors.UsernameNotOccupiedError,
             ) as exc:
-                print(f"Channel nicht gefunden oder ungültig: {channel}: {exc}")
+                print(f"No channel or invalid channel: {channel}: {exc}")
                 continue
 
             except errors.FloodWaitError as exc:
                 print(
-                    f"Flood-Wait für {channel}: "
-                    f"{exc.seconds} Sekunden"
+                    f"Flood-Wait {channel}: "
+                    f"{exc.seconds} Seconds"
                 )
 
-                # Channel wieder vorne in die Warteschlange legen.
+                # Channel to queue
                 queue.appendleft((
                     channel,
                     depth,
@@ -133,7 +192,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                 continue
 
             except errors.ChannelPrivateError:
-                print(f"Privater Channel, wird übersprungen: {channel}")
+                print(f"Private Channel, will be skipped: {channel}")
 
                 discovered[str(channel)] = {
                     "channel_name": str(channel),
@@ -301,12 +360,12 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             forward_id = forward_info.get("id")
 
                             if forward_id is not None:
-                                queue.append(
-                                    (
-                                        forward_id,
-                                        depth + 1,
-                                        "forward",
-                                    )
+                                enqueue_channel(
+                                    queue,
+                                    scheduled,
+                                    forward_id,
+                                    depth + 1,
+                                    "forward",
                                 )
 
                     # ==================================================
@@ -336,15 +395,14 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             username = mention.get("username")
 
                             if username:
-                                queue.append(
-                                    (
-                                        username,
-                                        depth + 1,
-                                        "mention",
-                                    )
+                                enqueue_channel(
+                                    queue,
+                                    scheduled,
+                                    username,
+                                    depth + 1,
+                                    "mention",
                                 )
 
-                        # Telegram-Links in die Crawl-Warteschlange aufnehmen.
                         for link_info in links:
                             url = link_info.get("url", "")
 
@@ -357,7 +415,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             username = username.split("/", 1)[0]
                             username = username.strip().lstrip("@")
 
-                            # Private Links cant be usex
+                            # Privat Links cant be used
                             invalid_names = {
                                 "",
                                 "joinchat",
@@ -372,12 +430,12 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                                 username not in invalid_names
                                 and not username.startswith("+")
                             ):
-                                queue.append(
-                                    (
-                                        username,
-                                        depth + 1,
-                                        "link",
-                                    )
+                                enqueue_channel(
+                                    queue,
+                                    scheduled,
+                                    username,
+                                    depth + 1,
+                                    "link",
                                 )
 
                     # ==================================================
