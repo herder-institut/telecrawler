@@ -168,48 +168,134 @@ def cli_logout() -> None:
 @app.command("crawl")
 def cli_crawl(
     path: Path | None = typer.Option(
-        None, 
-        "--path", "-p", 
-        help="Optional output directory. Default: directory in Downloads folder."
+        None,
+        "--path", "-p",
+        help="Optional output directory. Default: directory in Downloads folder.",
     ),
-
     max_depth: Annotated[int, typer.Option(
         "--depth", "-d",
-        help="Maximum crawling depth for channel links and forwards."
+        help="Suggested default for the maximum crawling depth.",
     )] = 2,
 ) -> None:
-    """Crawl configured Telegram channels and save the results.
-
-    Args:
-        path: Optional output directory. If not provided, results are saved to a
-            dated directory in the user's Downloads folder.
-        depth: Maximum crawling depth for channel links and forwards. Defaults to 2.
-    """
+    """Configure and start a Telegram crawl interactively."""
     from .crawler import crawl
     from .storage import save_results
 
+    # Erstellt bei Bedarf eine leere Standardkonfiguration.
+    init_config()
+    config = get_config()
+
+    has_crawler_config = bool(
+        config.crawler.channels
+        and config.crawler.keywords
+    )
+
+    # --------------------------------------------------
+    # CHANNELS UND KEYWORDS
+    # --------------------------------------------------
+    use_existing_config = False
+
+    if has_crawler_config:
+        typer.echo(
+            "\nExisting crawler configuration:"
+        )
+        typer.echo(
+            f"  Channels: {', '.join(config.crawler.channels)}"
+        )
+        typer.echo(
+            f"  Keywords: {', '.join(config.crawler.keywords)}"
+        )
+
+        use_existing_config = typer.confirm(
+            "\nUse this channel and keyword configuration?",
+            default=True,
+        )
+
+    if not use_existing_config:
+        typer.echo(
+            "\nEnter a new crawler configuration."
+        )
+
+        channels = typer.prompt(
+            "Channels "
+            "(separated by commas, semicolons, or whitespace)"
+        )
+
+        keywords = typer.prompt(
+            "Keywords "
+            "(separated by commas, semicolons, or whitespace)"
+        )
+
+        set_config(
+            channels=channels,
+            keywords=keywords,
+        )
+
+        config = get_config()
+
+        if not config.crawler.channels:
+            raise typer.BadParameter(
+                "At least one channel is required."
+            )
+
+        if not config.crawler.keywords:
+            raise typer.BadParameter(
+                "At least one keyword is required."
+            )
+
+        typer.echo("Crawler configuration was saved.")
+
+    # --------------------------------------------------
+    # CRAWL DEPTH
+    # --------------------------------------------------
+    max_depth = typer.prompt(
+        "Maximum crawl depth",
+        default=max_depth,
+        type=int,
+    )
+
+    if max_depth < 0:
+        raise typer.BadParameter(
+            "Maximum crawl depth must be zero or greater."
+        )
+
+    # --------------------------------------------------
+    # CHECKPOINT / RESUME
+    # --------------------------------------------------
     checkpoint_path = Path("checkpoint.json")
-
-    # Only ask, if there already is a checkpoint
-
     resume = False
 
     if checkpoint_path.exists():
         resume = typer.confirm(
-            "Found a Checkpoint, want to resume Crawl?",
+            "Found a checkpoint. Want to resume the crawl?",
             default=False,
         )
 
-    if not resume:
-        checkpoint_path.unlink(missing_ok=True)
-        Path("checkpoint.json.tmp").unlink(missing_ok=True)
-        typer.echo("Checkpoint got deleted. Starting fresh Crawl")
+        if not resume:
+            checkpoint_path.unlink(missing_ok=True)
+            Path("checkpoint.json.tmp").unlink(missing_ok=True)
 
-    
-    results = asyncio.run(crawl(max_depth=max_depth))
+            # Auch die neuen eindeutigen Temp-Dateien entfernen, falls vorhanden.
+            for temporary_file in Path(".").glob(
+                ".checkpoint.json.*.tmp"
+            ):
+                temporary_file.unlink(missing_ok=True)
+
+            typer.echo("Checkpoint deleted. Starting fresh crawl.")
+
+    # --------------------------------------------------
+    # CRAWL 
+    # --------------------------------------------------
+    results = asyncio.run(
+        crawl(
+            max_depth=max_depth,
+            resume=resume,
+        )
+    )
 
     save_results(
         results=results[0],
         crawled=results[1],
         discovered=results[2],
-        path=path)
+        path=path,
+    )

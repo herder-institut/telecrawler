@@ -39,7 +39,6 @@ def to_json_safe(
     if active_ids is None:
         active_ids = set()
 
-    # Bereits JSON-kompatible primitive Werte
     if value is None or isinstance(value, (str, bool, int)):
         return value
 
@@ -52,7 +51,7 @@ def to_json_safe(
             "value": str(value),
         }
 
-    # Datumswerte
+    # Dates
     if isinstance(value, (datetime, date)):
         return value.isoformat()
 
@@ -60,11 +59,11 @@ def to_json_safe(
     if isinstance(value, Enum):
         return to_json_safe(value.value, active_ids)
 
-    # Dateisystempfade
+    # Paths
     if isinstance(value, Path):
         return str(value)
 
-    # Binärdaten
+    # Binarys
     if isinstance(value, bytes):
         return {
             "__type__": "bytes",
@@ -82,7 +81,6 @@ def to_json_safe(
     active_ids.add(object_id)
 
     try:
-        # Telethon-TL-Objekte bieten üblicherweise to_dict().
         to_dict_method = getattr(value, "to_dict", None)
 
         if callable(to_dict_method):
@@ -96,21 +94,18 @@ def to_json_safe(
                     "repr": repr(value),
                 }
 
-        # Dictionaries und ähnliche Mapping-Typen
         if isinstance(value, Mapping):
             return {
                 str(key): to_json_safe(item, active_ids)
                 for key, item in value.items()
             }
 
-        # Listen, Tupel und Mengen
         if isinstance(value, (list, tuple, set, frozenset)):
             return [
                 to_json_safe(item, active_ids)
                 for item in value
             ]
 
-        # Unbekannte Objekte zumindest als Text übernehmen
         return {
             "__type__": type(value).__name__,
             "repr": repr(value),
@@ -368,8 +363,6 @@ def save_checkpoints(
     temporary_path: Path | None = None
 
     try:
-        # A unique temp name avoids collisions with previous .tmp files or
-        # another accidentally running crawler process.
         file_descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{checkpoint_path.name}.",
             suffix=".tmp",
@@ -473,7 +466,7 @@ def load_checkpoint(
         results = checkpoint["results"]
 
     except (KeyError, TypeError, ValueError) as exc:
-        print(f"Checkpoint besitzt ein ungültiges Format: {exc}")
+        print(f"No valid format for Checkpoint: {exc}")
         return None
 
     return (
@@ -629,7 +622,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                         "Message_ID": msg.id,
                         "Message": msg.message,
 
-                        # Reaktionen
+                        # Reactions
                         "Reactions": getattr(msg, "reactions", None),
                         "Reactions_possible": getattr(
                             msg,
@@ -637,18 +630,18 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                         None,
                         ),
 
-                        # Absender
+                        # Sender
                         "Message_from": getattr(msg, "from_id", None),
                         "Message_Author": getattr(msg, "post_author", None),
 
-                        # Datumsangaben
+                        # Date
                         "Message_Date": getattr(msg, "date", None),
                         "Message_Date_edit": getattr(msg, "edit_date", None),
 
                         "Message_Edit_hide": getattr(msg, "edit_hide", None),
                         "Message_grouped_ID": getattr(msg, "grouped_id", None),
 
-                        # Medien
+                        # Media
                         "Media": getattr(msg, "media", None),
                         "Photo": getattr(msg, "photo", None),
                         "Document": getattr(msg, "document", None),
@@ -657,7 +650,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                         "Gif": getattr(msg, "gif", None),
                         "Sticker": getattr(msg, "sticker", None),
 
-                        # Nachrichtentypen
+                        # Message Types
                         "Message_Type_Post": getattr(msg, "post", None),
                         "Message_Type_Suggested_Post": getattr(
                             msg,
@@ -693,7 +686,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             None,
                         ),
 
-                        # Versandinformationen
+                        # Message Informations
                         "Message_sent_offline": getattr(msg, "offline", None),
                         "Message_sent_with_Boost": getattr(
                             msg,
@@ -701,7 +694,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             None,
                         ),
 
-                        # Statistiken
+                        # Stats
                         "Count_Forwards": getattr(msg, "forwards", None),
 
                         "Count_Replies": (
@@ -709,14 +702,12 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             if getattr(msg, "replies", None) is not None
                             else 0
                         ),
-
-                        # Vollständiges Replies-Objekt wird ebenfalls übernommen und später
-                        # durch to_json_safe() konvertiert.
+                        
                         "Replies": getattr(msg, "replies", None),
 
                         "Reply_to_Message": getattr(msg, "reply_to", None),
 
-                        # Chat-Typ
+                        # Chat Type
                         "channel_typ_privat": getattr(msg, "is_private", None),
                         "channel_typ_group": getattr(msg, "is_group", None),
                         "channel_typ_channel": getattr(msg, "is_channel", None),
@@ -805,8 +796,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                             username = username.split("/", 1)[0]
                             username = username.strip().lstrip("@")
 
-                            # Private Einladungslinks und Sonderpfade können
-                            # nicht als öffentliche Usernames aufgelöst werden.
+                            # Private Links cant be usex
                             invalid_names = {
                                 "",
                                 "joinchat",
@@ -830,7 +820,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                                 )
 
                     # ==================================================
-                    # JSON-KONVERTIERUNG UND SPEICHERN
+                    # JSON and Safe
                     # ==================================================
 
                     hit = to_json_safe(raw_hit)
@@ -840,7 +830,6 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                         context=f"message {msg.id}",
                     )
 
-                    # Wichtig: innerhalb der Nachrichtenschleife.
                     results.append(hit)
 
                     print(
@@ -864,7 +853,6 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
         # ==================================================
         # OUTPUT
         # ==================================================
-        # Dieser Block muss außerhalb von `while queue` stehen.
 
         checkpoint_path = Path("checkpoint.json")
         temporary_checkpoint_path = Path("checkpoint.json.tmp")
