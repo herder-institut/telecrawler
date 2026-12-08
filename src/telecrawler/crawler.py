@@ -3,6 +3,10 @@ import base64
 import json
 import math
 
+import os
+import tempfile
+import time
+
 from collections import deque
 from collections.abc import Mapping
 from datetime import date, datetime
@@ -150,76 +154,83 @@ async def logout() -> None:
 
 
 def handle_forward(fwd, depth, discovered) -> dict:
-    """Extract metadata from a forwarded Telegram message.
+    """Extract metadata from a forwarded Telegram message."""
 
-    Adds the origin of the forwarded message to the ``discovered`` dictionary
-    and returns a dictionary containing the metadata about the forward for the
-    current message.
-
-    Args:
-        fwd: Forward information from ``msg.fwd_from``.
-        depth: Current crawl depth. Discovered forward origins are stored with
-            ``depth + 1``.
-        discovered: Dictionary of discovered channels and users. The dictionary
-            is updated in place.
-
-    Returns:
-        A dictionary containing metadata about the forwarded message.
-    """
-    
     fwd_info = {
-        "source_type" : "forward",
-        "timestamp" : fwd.date(date)
+        "source_type": "forward",
+        "timestamp": (
+            fwd.date.isoformat()
+            if getattr(fwd, "date", None) is not None
+            else None
+        ),
     }
 
-    if not fwd.from_id:
-        discovered[fwd.from_name] = {
-            "channel_name" : fwd.from_name,
-            "Channel_Type" : "privat"
+    from_id = getattr(fwd, "from_id", None)
+    from_name = getattr(fwd, "from_name", None)
+
+    if from_id is None:
+        name = from_name or "Unknown / hidden forward source"
+
+        discovered[name] = {
+            "channel_name": name,
+            "channel_type": "private_or_hidden",
+            "source": "forward",
+            "depth": depth + 1,
         }
 
         fwd_info.update({
-            "channel_name" : fwd.from_name,
-            "Channel_Type" : "privat"
+            "channel_name": name,
+            "channel_type": "private_or_hidden",
+        })
+
+        return fwd_info
+
+    if isinstance(from_id, PeerChannel):
+        channel_id = from_id.channel_id
+
+        discovered[channel_id] = {
+            "id": channel_id,
+            "channel_name": from_name,
+            "peer_type": "PeerChannel",
+            "depth": depth + 1,
+            "source": "forward",
+        }
+
+        fwd_info.update({
+            "id": channel_id,
+            "channel_name": from_name,
+            "peer_type": "PeerChannel",
+            "depth": depth + 1,
+            "source": "forward",
+        })
+
+    elif isinstance(from_id, PeerUser):
+        user_id = from_id.user_id
+
+        discovered[user_id] = {
+            "id": user_id,
+            "user_name": from_name,
+            "peer_type": "PeerUser",
+            "depth": depth + 1,
+            "source": "forward",
+        }
+
+        fwd_info.update({
+            "id": user_id,
+            "user_name": from_name,
+            "peer_type": "PeerUser",
+            "depth": depth + 1,
+            "source": "forward",
         })
 
     else:
-        if isinstance(fwd.from_id, PeerChannel):
-            discovered[fwd.from_id.channel_id] = {
-                "id": fwd.from_id.channel_id,
-                "channel_name": fwd.from_name,
-                "Peer_type" : "PeerChannel",
-                "depth": depth + 1,
-                "source": "forward",
-            }
+        fwd_info["peer_type"] = type(from_id).__name__
+        fwd_info["from_id"] = to_json_safe(from_id)
+        fwd_info["channel_name"] = from_name
 
-            fwd_info.update({
-                "id": fwd.from_id.channel_id,
-                "user_name": fwd.from_name,
-                "Peer_type" : "PeerChannel",
-                "depth": depth + 1,
-                "source": "forward"
-                })
-
-        elif isinstance(fwd.from_id, PeerUser):
-            discovered[fwd.from_id.user_id] = {
-                "id": fwd.from_id.user_id,
-                "Peer_type" : "PeerUser",
-                "user_name": fwd.from_name,
-                "depth": depth + 1,
-                "source": "forward"
-            }
-
-            fwd_info.update({
-                "id": fwd.from_id.user_id,
-                "user_name": fwd.from_name,
-                "Peer_type" : "PeerUser",
-                "depth": depth + 1,
-                "source": "forward"
-            })
     return fwd_info
 
-
+    
 def handle_mentions(msg, depth, discovered) -> list:
     """Extract user mentions from a Telegram message.
 
@@ -330,17 +341,17 @@ def save_checkpoints(
     results: list,
     path: str | Path = "checkpoint.json",
 ) -> None:
-    """Save the crawler state atomically as JSON.
+    """Save crawler state atomically as JSON.
 
-    The data is first written to a temporary file. The existing checkpoint is
-    replaced only after the complete JSON document has been written
-    successfully.
+    A uniquely named temporary file is written in the checkpoint directory
+    first. Afterwards it replaces the previous checkpoint atomically.
+
+    Windows may temporarily lock files while they are indexed, scanned by
+    antivirus software, or opened by another application. Therefore the
+    replacement is retried several times.
     """
-
     checkpoint_path = Path(path)
-    temporary_path = checkpoint_path.with_suffix(
-        checkpoint_path.suffix + ".tmp"
-    )
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     raw_checkpoint = {
         "queue": list(queue),
@@ -354,8 +365,19 @@ def save_checkpoints(
     checkpoint = to_json_safe(raw_checkpoint)
     validate_json_data(checkpoint, context="checkpoint")
 
+    temporary_path: Path | None = None
+
     try:
-        with temporary_path.open("w", encoding="utf-8") as file:
+        # A unique temp name avoids collisions with previous .tmp files or
+        # another accidentally running crawler process.
+        file_descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{checkpoint_path.name}.",
+            suffix=".tmp",
+            dir=checkpoint_path.parent,
+        )
+        temporary_path = Path(temporary_name)
+
+        with os.fdopen(file_descriptor, "w", encoding="utf-8") as file:
             json.dump(
                 checkpoint,
                 file,
@@ -363,14 +385,33 @@ def save_checkpoints(
                 indent=2,
                 allow_nan=False,
             )
+            file.flush()
+            os.fsync(file.fileno())
 
-        # Nur eine vollständig geschriebene Datei übernehmen.
-        temporary_path.replace(checkpoint_path)
+        # WinError 5 can occur when checkpoint.json is briefly locked.
+        max_attempts = 8
 
-    except Exception:
-        temporary_path.unlink(missing_ok=True)
-        raise
+        for attempt in range(max_attempts):
+            try:
+                os.replace(temporary_path, checkpoint_path)
+                temporary_path = None  # Successfully moved; do not delete it.
+                return
 
+            except PermissionError as exc:
+                if attempt == max_attempts - 1:
+                    raise PermissionError(
+                        f"Could not update checkpoint: {checkpoint_path}. "
+                        "Close applications accessing the file and make sure "
+                        "that no second crawler is running."
+                    ) from exc
+
+                # 0.1, 0.2, 0.4, then no more than 0.5 seconds.
+                time.sleep(min(0.1 * (2 ** attempt), 0.5))
+
+    finally:
+        # Delete our temporary file only when it was not moved successfully.
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 def load_checkpoint(
     path: str | Path = "checkpoint.json",
@@ -689,11 +730,8 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                     # FORWARD HANDLING
                     # ==================================================
                         
-                                        # ==================================================
-                    # FORWARD HANDLING
-                    # ==================================================
 
-                    fwd_from = getattr(msg, "fwd_from", None)
+                    fwd_from = msg.fwd_from 
 
                     if fwd_from is not None:
                         forward_info = handle_forward(
@@ -705,7 +743,7 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                         raw_hit["forward"] = forward_info
 
                         if (
-                            forward_info.get("Peer_type")
+                            forward_info.get("peer_type")
                             == "PeerChannel"
                         ):
                             forward_id = forward_info.get("id")
@@ -806,7 +844,8 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                     results.append(hit)
 
                     print(
-                        f"  Treffer: Nachricht={msg.id}, "
+                        f"  Channel: {channel_title}",
+                        f"Treffer: Nachricht={msg.id}, "
                         f"Keyword={keyword!r}, "
                         f"Mentions={len(raw_hit.get('mentions', []))}, "
                         f"Links={len(raw_hit.get('links', []))}, "
