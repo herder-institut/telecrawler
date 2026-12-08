@@ -169,7 +169,7 @@ def handle_forward(fwd, depth, discovered) -> dict:
     
     fwd_info = {
         "source_type" : "forward",
-        #"timestamp" : fwd.date(date)
+        "timestamp" : fwd.date(date)
     }
 
     if not fwd.from_id:
@@ -444,7 +444,7 @@ def load_checkpoint(
         results,
     )
 
-async def crawl(max_depth) -> list:
+async def crawl(max_depth: int, resume: bool = False) -> list:
     """Crawl Telegram channels for configured keywords.
 
     Starts from the configured seed channels, searches messages containing
@@ -475,7 +475,15 @@ async def crawl(max_depth) -> list:
 
     async with TelegramClient("session", api_id, api_hash) as client:
 
-        checkpoint = load_checkpoint()
+        checkpoint_path = Path("checkpoint.json")
+        temporary_checkpoint_path = Path("checkpoint.json.tmp")
+
+        if not resume:
+            checkpoint_path.unlink(missing_ok=True)
+            temporary_checkpoint_path.unlink(missing_ok=True)
+            checkpoint = None
+        else:
+            checkpoint = load_checkpoint()
         
         if checkpoint:
             queue, visited, crawled, discovered, seen, results = checkpoint

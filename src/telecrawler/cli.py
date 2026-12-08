@@ -172,6 +172,7 @@ def cli_crawl(
         "--path", "-p", 
         help="Optional output directory. Default: directory in Downloads folder."
     ),
+
     max_depth: Annotated[int, typer.Option(
         "--depth", "-d",
         help="Maximum crawling depth for channel links and forwards."
@@ -186,6 +187,24 @@ def cli_crawl(
     """
     from .crawler import crawl
     from .storage import save_results
+
+    checkpoint_path = Path("checkpoint.json")
+
+    # Only ask, if there already is a checkpoint
+
+    resume = False
+
+    if checkpoint_path.exists():
+        resume = typer.confirm(
+            "Found a Checkpoint, want to resume Crawl?",
+            default=False,
+        )
+
+    if not resume:
+        checkpoint_path.unlink(missing_ok=True)
+        Path("checkpoint.json.tmp").unlink(missing_ok=True)
+        typer.echo("Checkpoint got deleted. Starting fresh Crawl")
+
     
     results = asyncio.run(crawl(max_depth=max_depth))
 
