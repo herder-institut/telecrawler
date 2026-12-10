@@ -1,87 +1,132 @@
+from telethon import utils
 from telethon.tl.types import (
     MessageEntityMention,
     MessageEntityTextUrl,
     MessageEntityUrl,
     PeerChannel,
+    PeerChat,
     PeerUser,
 )
 
 from .serialization import to_json_safe
 
-def handle_forward(fwd, depth, discovered) -> dict:
+def handle_forward(msg, depth, discovered) -> dict | None:
     """Extract metadata from a forwarded Telegram message."""
+
+    header = getattr(msg, "fwd_from", None)
+    forward = getattr(msg, "forward", None)
+
+    if header is None and forward is not None:
+        header = getattr(forward, "original_fwd", None)
+
+    if header is None and forward is None:
+        return None
+
+    timestamp = getattr(header, "date", None)
+    if timestamp is None:
+        timestamp = getattr(forward, "date", None)
+
+    from_id = getattr(header, "from_id", None)
+    from_name = getattr(header, "from_name", None)
+    
+    source_entity = None
+
+    if forward is not None:
+        source_entity = (
+            getattr(forward, "sender", None)
+            or getattr(forward, "chat", None)
+        )
+
+    username = getattr(source_entity, "username", None)
+    title = getattr(source_entity, "title", None)
+    resolved_name = title or from_name or username
 
     fwd_info = {
         "source_type": "forward",
         "timestamp": (
-            fwd.date.isoformat()
-            if getattr(fwd, "date", None) is not None
+            timestamp.isoformat()
+            if timestamp is not None
             else None
         ),
     }
 
-    from_id = getattr(fwd, "from_id", None)
-    from_name = getattr(fwd, "from_name", None)
+    if isinstance(from_id, PeerChannel):
+        raw_channel_id = from_id.channel_id
 
-    if from_id is None:
-        name = from_name or "Unknown / hidden forward source"
+        # Wichtig: Die markierte Channel-ID ist z. B. -1001234567890.
+        # Eine positive channel_id kann Telethon als User-ID interpretieren.
+        marked_channel_id = utils.get_peer_id(from_id)
 
-        discovered[name] = {
-            "channel_name": name,
-            "channel_type": "private_or_hidden",
-            "source": "forward",
-            "depth": depth + 1,
-        }
+        # Username ist am zuverlässigsten. Falls keiner vorhanden ist,
+        # wird die markierte Telegram-ID verwendet.
+        crawl_reference = username or marked_channel_id
 
         fwd_info.update({
-            "channel_name": name,
-            "channel_type": "private_or_hidden",
+            "id": raw_channel_id,
+            "telegram_id": marked_channel_id,
+            "username": username,
+            "channel_name": resolved_name,
+            "peer_type": "PeerChannel",
+            "crawl_reference": crawl_reference,
+            "depth": depth + 1,
+            "source": "forward",
         })
 
+        discovered[str(marked_channel_id)] = dict(fwd_info)
         return fwd_info
 
-    if isinstance(from_id, PeerChannel):
-        channel_id = from_id.channel_id
-
-        discovered[channel_id] = {
-            "id": channel_id,
-            "channel_name": from_name,
-            "peer_type": "PeerChannel",
-            "depth": depth + 1,
-            "source": "forward",
-        }
-
-        fwd_info.update({
-            "id": channel_id,
-            "channel_name": from_name,
-            "peer_type": "PeerChannel",
-            "depth": depth + 1,
-            "source": "forward",
-        })
-
-    elif isinstance(from_id, PeerUser):
+    if isinstance(from_id, PeerUser):
         user_id = from_id.user_id
 
-        discovered[user_id] = {
-            "id": user_id,
-            "user_name": from_name,
-            "peer_type": "PeerUser",
-            "depth": depth + 1,
-            "source": "forward",
-        }
-
         fwd_info.update({
             "id": user_id,
-            "user_name": from_name,
+            "username": username,
+            "user_name": from_name or username,
             "peer_type": "PeerUser",
             "depth": depth + 1,
             "source": "forward",
         })
 
-    else:
-        fwd_info["peer_type"] = type(from_id).__name__
-        fwd_info["from_id"] = to_json_safe(from_id)
-        fwd_info["channel_name"] = from_name
+        discovered[str(user_id)] = dict(fwd_info)
+        return fwd_info
+
+    if isinstance(from_id, PeerChat):
+        chat_id = utils.get_peer_id(from_id)
+
+        fwd_info.update({
+            "id": from_id.chat_id,
+            "telegram_id": chat_id,
+            "channel_name": resolved_name,
+            "peer_type": "PeerChat",
+            "depth": depth + 1,
+            "source": "forward",
+        })
+
+        discovered[str(chat_id)] = dict(fwd_info)
+        return fwd_info
+
+    # Telegram kann die Quelle aus Datenschutzgründen verbergen.
+    if from_id is None:
+        name = from_name or resolved_name or "Unknown / hidden forward source"
+
+        fwd_info.update({
+            "channel_name": name,
+            "channel_type": "private_or_hidden",
+            "peer_type": None,
+            "depth": depth + 1,
+            "source": "forward",
+        })
+
+        discovered[name] = dict(fwd_info)
+        return fwd_info
+
+    fwd_info.update({
+        "peer_type": type(from_id).__name__,
+        "from_id": to_json_safe(from_id),
+        "channel_name": resolved_name,
+        "depth": depth + 1,
+        "source": "forward",
+    })
 
     return fwd_info
 

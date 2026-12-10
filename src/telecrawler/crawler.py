@@ -155,6 +155,17 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
             try:
                 entity = await client.get_entity(channel)
 
+                scheduled.add(
+                    normalize_channel_reference(entity.id)
+                )
+
+                entity_username = getattr(entity, "username", None)
+
+                if entity_username:
+                    scheduled.add(
+                        normalize_channel_reference(entity_username)
+                    )
+
                 if entity.id in visited:
                     continue
 
@@ -341,33 +352,29 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                     # FORWARD HANDLING
                     # ==================================================
                         
+                    if msg.fwd_from:
+                        print("Hallo, fwd)")
 
-                    fwd_from = msg.fwd_from 
-
-                    if fwd_from is not None:
-                        forward_info = handle_forward(
-                            fwd_from,
+                    forward_info = handle_forward(
+                            msg,
                             depth,
                             discovered,
                         )
 
+                    if forward_info is not None:
                         raw_hit["forward"] = forward_info
 
-                        if (
-                            forward_info.get("peer_type")
-                            == "PeerChannel"
-                        ):
-                            forward_id = forward_info.get("id")
+                        if forward_info.get("peer_type") == "PeerChannel":
+                            crawl_reference = forward_info.get("crawl_reference")
 
-                            if forward_id is not None:
+                            if crawl_reference is not None:
                                 enqueue_channel(
                                     queue,
                                     scheduled,
-                                    forward_id,
+                                    crawl_reference,
                                     depth + 1,
                                     "forward",
                                 )
-
                     # ==================================================
                     # MENTIONS UND LINKS
                     # ==================================================
