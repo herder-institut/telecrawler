@@ -38,7 +38,7 @@ This allows users to collect relevant Telegram data and explore relationships be
 You can install `telecrawler` using `pipx`:
 
 ``` bash
-pipx install git+https://gitlab.uni-marburg.de/mcdci/lehre/cultural-data-management-lab/sose2026/entwicklung-crawler-telegram.git
+pipx install git+https://github.com/herder-institut/telecrawler.git
 ```
 
 If `pipx` is not installed on your system yet, please follow the official installation guide: <https://pipx.pypa.io/stable/how-to/install-pipx/>
@@ -48,10 +48,14 @@ If `pipx` is not installed on your system yet, please follow the official instal
 To install the package locally for development, clone the repository and install it in editable mode:
 
 ``` bash
-git clone <repository-url>
-cd <repository-name>       
+git clone https://github.com/herder-institut/telecrawler.git
+cd telecrawler
+python -m venv .venv
+source .venv/bin/activate # on Windows: .venv\Scripts\activate
 pip install -e .
 ```
+> If you have SSH set up with GitHub, you can clone via
+> `git clone git@github.com:herder-institut/telecrawler.git` instead.
 
 ## Usage
 
