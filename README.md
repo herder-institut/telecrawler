@@ -54,8 +54,23 @@ python -m venv .venv
 source .venv/bin/activate # on Windows: .venv\Scripts\activate
 pip install -e .
 ```
+
 > If you have SSH set up with GitHub, you can clone via
 > `git clone git@github.com:herder-institut/telecrawler.git` instead.
+
+Alternatively, you can use [uv](https://docs.astral.sh/uv/) to handle the virtual environment and dependencies:
+
+``` bash
+git clone https://github.com/herder-institut/telecrawler.git
+cd telecrawler
+uv sync
+```
+
+`uv sync` creates a virtual environment (`.venv`), installs all dependencies at the exact versions pinned in `uv.lock`, and installs `telecrawler` in editable mode.
+
+> Note: For the 'Development' installation, the `telecrawler` command is only available inside the virtual environment.
+> In each new terminal, the virtual environment needs to be activated first with `source .venv/bin/activate`
+> (on Windows: `.venv\Scripts\activate`), or, when using uv, prefix commands with `uv run` instead (e.g. `uv run telecrawler --version`).
 
 ## Usage
 

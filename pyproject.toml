@@ -24,3 +24,7 @@ dependencies = [
 
 [project.scripts]
 telecrawler = "telecrawler.cli:app"  # This will create a command line tool named `telecrawler` that runs the `app` function from `telecrawler/cli.py`
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
