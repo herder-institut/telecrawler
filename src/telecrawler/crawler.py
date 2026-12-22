@@ -1,7 +1,10 @@
 import asyncio
+import threading
 
 from collections import deque
 from pathlib import Path
+from collections.abc import Callable
+from typing import Any
 
 from telethon import TelegramClient, errors
 
@@ -66,9 +69,13 @@ def enqueue_channel(
     return True
 
 
-
-
-async def crawl(max_depth: int, resume: bool = False) -> list:
+async def crawl(max_depth: int,
+                resume: bool = False,
+                on_event = None, 
+                stop_event = None,
+                checkpoint_path: str | Path = "checkpoint.json",
+                session_path: str | Path = "session",
+                ) -> list:
     """Crawl Telegram channels for configured keywords.
 
     Starts from the configured seed channels, searches messages containing
@@ -90,6 +97,30 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
         * ``discovered``: Information about discovered channels and users.
     """
 
+    checkpoint_path = Path(checkpoint_path)
+    session_path = str(session_path)
+
+    def emit(event_type: str, **payload) -> None:
+        if on_event is not None:
+            on_event({"type": event_type, **payload})
+
+    def log(message: str) -> None:
+        print(message)
+        emit("log", message=message)
+
+    def cleanup(path : Path) -> None:
+        pattern = f".{path.name}.*.tmp"
+
+        for temp_file in path.parent.glob(pattern):
+            try:
+                temp_file.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def should_stop() -> bool:
+        return stop_event is not None and stop_event.is_set()
+
+
     config = get_config()
     channels = set(config.crawler.channels)
     keywords = set(config.crawler.keywords)
@@ -97,17 +128,17 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
     api_id = config.telegram.api_id
     api_hash = config.telegram.api_hash
 
-    async with TelegramClient("session", api_id, api_hash) as client:
+    async with TelegramClient(str(session_path), api_id, api_hash) as client:
 
-        checkpoint_path = Path("checkpoint.json")
+        checkpoint_path = Path(checkpoint_path)
         temporary_checkpoint_path = Path("checkpoint.json.tmp")
+        cleanup(checkpoint_path)
 
         if not resume:
             checkpoint_path.unlink(missing_ok=True)
-            temporary_checkpoint_path.unlink(missing_ok=True)
             checkpoint = None
         else:
-            checkpoint = load_checkpoint()
+            checkpoint = load_checkpoint(checkpoint_path)
         
         if checkpoint:
             queue, visited, crawled, discovered, seen, results = checkpoint
@@ -145,13 +176,23 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                 source="seed",
             )
 
+        stopped = False
+
         while queue:
+
+            if should_stop():
+                stopped = True
+                break
 
             channel, depth, source = queue.popleft()
 
             if depth > max_depth:
                 continue
 
+            if should_stop():
+                stopped = True
+                break
+            
             try:
                 entity = await client.get_entity(channel)
 
@@ -182,6 +223,14 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                     f"Flood-Wait {channel}: "
                     f"{exc.seconds} Seconds"
                 )
+                remaining = exc.seconds
+                while remaining > 0 and not should_stop():
+                    await asyncio.sleep(min(1, remaining))
+                    remaining -= 1
+
+                if should_stop():
+                    stopped = True
+                    break
 
                 # Channel to queue
                 queue.appendleft((
@@ -235,6 +284,9 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
             for keyword in keywords:
 
                 async for msg in client.iter_messages(entity, search=keyword):
+                    if should_stop():
+                        stopped = True
+                        break
 
                     key = (msg.chat_id, msg.id)
 
@@ -351,9 +403,6 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                     # ==================================================
                     # FORWARD HANDLING
                     # ==================================================
-                        
-                    if msg.fwd_from:
-                        print("Hallo, fwd)")
 
                     forward_info = handle_forward(
                             msg,
@@ -474,17 +523,34 @@ async def crawl(max_depth: int, resume: bool = False) -> list:
                         discovered,
                         seen,
                         results,
+                        path=checkpoint_path
                     )
 
         # ==================================================
         # OUTPUT
         # ==================================================
 
-        checkpoint_path = Path("checkpoint.json")
-        temporary_checkpoint_path = Path("checkpoint.json.tmp")
+        if stopped: 
+            save_checkpoints(
+                queue,
+                visited,
+                crawled,
+                discovered,
+                seen,
+                results,
+                path = checkpoint_path,
+            )
 
-        checkpoint_path.unlink(missing_ok=True)
-        temporary_checkpoint_path.unlink(missing_ok=True)
+            emit(
+                "stopped",
+                results=len(results),
+                crawled=len(crawled),
+                discovered=len(discovered),
+            )
+        else:
+            checkpoint_path.unlink(missing_ok=True)
+
+        cleanup(checkpoint_path)
 
         return [
             to_json_safe(results),
